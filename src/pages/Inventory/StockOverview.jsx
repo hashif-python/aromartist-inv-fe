@@ -16,6 +16,19 @@ export const StockOverview = () => {
   const {singleLocationMode}=useAuth();
   const [stockList, setStockList] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [historyItem,setHistoryItem]=useState(null);
+  const [history,setHistory]=useState([]);
+  const [historyLoading,setHistoryLoading]=useState(false);
+  const [historyError,setHistoryError]=useState('');
+  useEffect(()=>{
+    if(!historyItem)return;
+    let active=true;
+    setHistory([]);setHistoryLoading(true);setHistoryError('');
+    inventoryApi.getStockOverview({priceHistory:historyItem.itemId}).then(r=>{if(active)setHistory(r.data);}).catch(()=>{if(active)setHistoryError('Unable to load price history. Close and retry.');}).finally(()=>{if(active)setHistoryLoading(false);});
+    return()=>{active=false;};
+  },[historyItem]);
+  const price=(v)=>v==null?'—':new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:2,maximumFractionDigits:4}).format(v);
+
 
   // Filters State (Section 6 Requirement: warehouse, branch, material type, stock status, search)
   const [warehouseFilter, setWarehouseFilter] = useState('All Warehouses');
@@ -120,7 +133,9 @@ export const StockOverview = () => {
         );
       },
     },
-    { header: 'Unit Rate / Price', accessor: 'unitCost', render: (row) => formatCurrency(row.unitCost) },
+    { header: 'Latest Purchase Unit Price', accessor: 'latestPurchasePrice', render: row=>row.itemType==='Raw Material'?price(row.latestPurchasePrice):'—' },
+    { header: 'Inventory Unit Cost', accessor: 'unitCost', render: row=>price(row.unitCost) },
+    { header: 'Price History', render: row=>row.itemType==='Raw Material'?<button type="button" className="erp-secondary" onClick={()=>setHistoryItem(row)}>History</button>:'—' },
     { header: 'Total Value (₹)', accessor: 'value', render: (row) => <span className="font-bold text-purple-700">{formatCurrency(row.value)}</span> },
     { header: 'Stock Status', accessor: 'stockStatus', render: (row) => <StatusBadge status={row.stockStatus} /> },
   ];
@@ -178,6 +193,8 @@ export const StockOverview = () => {
         </div>
       </div>
 
+      <button type="button" className="erp-secondary mb-3" onClick={()=>{setLoading(true);fetchComprehensiveStock();}}>Refresh stock</button>
+      {historyItem&&<div className="fixed inset-0 z-[100] bg-black/40 flex items-center justify-center p-4" onClick={()=>setHistoryItem(null)}><section role="dialog" aria-modal="true" aria-label="Purchase price history" className="erp-panel bg-white w-full max-w-5xl max-h-[85vh] overflow-auto p-5 space-y-4" onClick={e=>e.stopPropagation()}><div className="flex justify-between items-center gap-3"><div><h2 className="text-xl font-bold">{historyItem.name}</h2><p>Accepted purchase receipts · {historyItem.unit}</p></div><button type="button" className="erp-secondary" onClick={()=>setHistoryItem(null)}>Close</button></div>{historyLoading?<p role="status">Loading price history…</p>:historyError?<p role="alert">{historyError}</p>:<><p>Latest purchase price: <strong>{price(history[0]?.unitPrice)}</strong> · Previous: {price(history[1]?.unitPrice)}</p><DataTable data={history} columns={[{header:'Date',accessor:'date'},{header:'GRN',accessor:'reference'},{header:'Purchase order',accessor:'purchaseOrder'},{header:'Supplier',accessor:'supplier'},{header:'Warehouse',accessor:'warehouse'},{header:'Accepted quantity',accessor:'quantity'},{header:'Unit price',accessor:'unitPrice',render:r=>price(r.unitPrice)}]} emptyMessage="No accepted purchase receipts yet."/></>}</section></div>}
       <DataTable
         columns={columns}
         data={filteredData}

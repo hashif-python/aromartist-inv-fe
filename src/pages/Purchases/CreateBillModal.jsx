@@ -1,175 +1,20 @@
-import React, { useState, useEffect } from 'react';
-import { purchaseApi } from '../../api/purchaseApi';
-import { supplierApi } from '../../api/supplierApi';
-import { TextInput, SelectInput, DateInput, NumberInput } from '../../components/forms/FormControls';
-
-import { X, Receipt, CheckCircle2 } from 'lucide-react';
-import { toast } from 'sonner';
-
-export const CreateBillModal = ({ isOpen, onClose, onSuccess }) => {
-  const [suppliers, setSuppliers] = useState([]);
-
-  const [supplierInvoiceNo,setSupplierInvoiceNo]=useState('');
-  const [billNumber, setBillNumber] = useState('');
-  const [supplierName, setSupplierName] = useState('');
-  const [linkedRef, setLinkedRef] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
-  const [dueDate, setDueDate] = useState(
-    new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0]
-  );
-  const [amount, setAmount] = useState('');
-  const [paid, setPaid] = useState(0);
-  const [submitting, setSubmitting] = useState(false);
-
-  useEffect(() => {
-    if (isOpen) {
-      fetchMasterData();
-    }
-  }, [isOpen]);
-
-  const fetchMasterData = async () => {
-    try {
-      const [sRes, pRes] = await Promise.all([
-        supplierApi.getSuppliers(),
-        purchaseApi.getPurchaseOrders(),
-      ]);
-      setSuppliers(sRes.data || []);
-      if (sRes.data?.length) setSupplierName(sRes.data[0].name);
-      if (pRes.data?.length) setLinkedRef(pRes.data[0].poNumber);
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  if (!isOpen) return null;
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!supplierName || !supplierName.trim()) {
-      toast.error('Supplier name is required');
-      return;
-    }
-    if (!linkedRef || !linkedRef.trim()) {
-      toast.error('Linked PO/GRN reference is required');
-      return;
-    }
-    if (!date) {
-      toast.error('Bill date is required');
-      return;
-    }
-    if (!dueDate) {
-      toast.error('Payment due date is required');
-      return;
-    }
-    const totalAmount = Number(amount);
-    if (!totalAmount || totalAmount <= 0) {
-      toast.error('Please enter a valid bill total amount');
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const paidAmt = Number(paid || 0);
-      const balanceAmt = Math.max(0, totalAmount - paidAmt);
-      const statusStr = balanceAmt === 0 ? 'Paid' : paidAmt > 0 ? 'Partially Paid' : 'Unpaid';
-
-      const billData = {
-        supplierInvoiceNo,
-        supplierName,
-        linkedRef,
-        date,
-        dueDate,
-        amount: totalAmount,
-        paid: paidAmt,
-        balance: balanceAmt,
-        status: statusStr,
-      };
-
-      await purchaseApi.createPurchaseBill(billData);
-      toast.success('Purchase Bill created successfully!');
-      onSuccess();
-    } catch {
-      toast.error('Failed to create purchase bill');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-      <div className="erp-panel   max-w-lg w-full p-6  space-y-4 ">
-        <div className="flex items-center justify-between pb-3 border-b border-gray-200">
-          <div className="flex items-center space-x-2">
-            <Receipt className="w-5 h-5 text-[var(--primary)]" />
-            <h3 className="font-bold text-gray-900 text-lg">Record Purchase Bill / Vendor Invoice</h3>
-          </div>
-          <button aria-label="Close dialog" onClick={onClose} className="p-1 hover:bg-gray-100 rounded-lg text-gray-500 transition-colors">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
-          <div className="grid grid-cols-2 gap-3">
-            <TextInput label="Bill Number" value={billNumber} readOnly placeholder="Auto-generated on Save"/><TextInput label="Supplier Invoice Number (Optional)" value={supplierInvoiceNo} onChange={e=>setSupplierInvoiceNo(e.target.value)}/>
-            <SelectInput
-              label="Supplier"
-              value={supplierName}
-              onChange={(e) => setSupplierName(e.target.value)}
-              options={[{label:'Select a supplier',value:''},...suppliers.map(s => ({label:s.name,value:s.name}))]}
-              required
-            />
-          </div>
-
-          <TextInput
-            label="Linked PO / GRN Reference"
-            placeholder="e.g. PO-2026-045 / GRN-2026-033"
-            value={linkedRef}
-            onChange={(e) => setLinkedRef(e.target.value)}
-            required
-          />
-
-          <div className="grid grid-cols-2 gap-3">
-            <DateInput label="Bill Date" value={date} onChange={(e) => setDate(e.target.value)} required />
-            <DateInput label="Due Date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} required />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <NumberInput
-              label="Total Bill Amount (INR)"
-              placeholder="e.g. 250000"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              required
-              min={1}
-            />
-            <NumberInput
-              label="Initial Amount Paid (INR)"
-              placeholder="e.g. 0"
-              value={paid}
-              onChange={(e) => setPaid(e.target.value)}
-              min={0}
-            />
-          </div>
-
-          <div className="flex justify-end space-x-2 pt-3 border-t border-gray-200">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-5 py-2 text-xs font-bold text-white bg-[var(--primary)] hover:bg-[var(--primary-hover)] rounded-xl shadow-xs transition-colors flex items-center space-x-1.5"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>{submitting ? 'Creating...' : 'Save Purchase Bill'}</span>
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-};
+import React,{useEffect,useState} from 'react';
+import {purchaseApi} from '../../api/purchaseApi';
+import {errorMessage} from '../../api/client';
+import {toast} from 'sonner';
+import {X,Receipt} from 'lucide-react';
+const today=()=>new Date().toLocaleDateString('en-CA');
+const money=n=>Number(n).toLocaleString('en-IN',{style:'currency',currency:'INR'});
+const rows=r=>Array.isArray(r.data)?r.data:r.data?.results||[];
+export function CreateBillModal({isOpen,onClose,onSuccess}){
+ const [grns,setGrns]=useState([]),[orders,setOrders]=useState([]),[bills,setBills]=useState([]),[id,setId]=useState(''),[search,setSearch]=useState(''),[invoice,setInvoice]=useState(''),[date,setDate]=useState(today),[due,setDue]=useState(today),[amount,setAmount]=useState(''),[loading,setLoading]=useState(true),[error,setError]=useState(''),[busy,setBusy]=useState(false),[attempt,retry]=useState(0);
+ useEffect(()=>{if(!isOpen)return;let live=true;setLoading(true);setError('');Promise.all([purchaseApi.getGoodsReceipts(),purchaseApi.getPurchaseOrders(),purchaseApi.getPurchaseBills()]).then(([g,p,b])=>{if(live){setGrns(rows(g));setOrders(rows(p));setBills(rows(b));}}).catch(e=>{if(live)setError(errorMessage(e));}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[isOpen,attempt]);
+ const available=grns.filter(g=>g.items?.some(i=>Number(i.acceptedQty)>0)&&!bills.some(b=>b.linkedRef===`${g.poNumber} / ${g.grnNumber}`));
+ const grn=available.find(g=>String(g.id)===id),po=orders.find(p=>p.poNumber===grn?.poNumber);
+ const items=(grn?.items||[]).filter(i=>Number(i.acceptedQty)>0).map(i=>{const matches=(po?.items||[]).filter(p=>p.materialId===i.materialId);const p=matches.length===1?matches[0]:null;const gross=Number(i.acceptedQty)*Number(i.unitCost);const ratio=p&&Number(p.qty)>0?Number(i.acceptedQty)/Number(p.qty):0;return {...i,gross,discount:Number(p?.discount||0)*ratio,gst:Number(p?.tax||0)*ratio,matched:!!p};});
+ const sum=k=>items.reduce((a,i)=>a+i[k],0),subtotal=sum('gross'),discount=sum('discount'),gst=sum('gst'),total=subtotal-discount+gst,complete=!!po&&items.length>0&&items.every(i=>i.matched);
+ useEffect(()=>{setAmount(grn&&complete?total.toFixed(2):'');},[id,total,complete]);
+ if(!isOpen)return null;
+ const submit=async e=>{e.preventDefault();if(busy||!grn||!invoice.trim()||!Number.isFinite(Number(amount))||Number(amount)<=0||due<date)return;setBusy(true);try{await purchaseApi.createPurchaseBill({grnId:grn.id,supplierInvoiceNo:invoice.trim(),supplierName:grn.supplierName,linkedRef:`${grn.poNumber} / ${grn.grnNumber}`,date,dueDate:due,amount:Number(amount),paid:0});toast.success('Purchase bill recorded');onSuccess();}catch(e){toast.error(errorMessage(e));}finally{setBusy(false);}};
+ return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><div role="dialog" aria-modal="true" aria-label="Record purchase" className="erp-panel purchase-bill-dialog bg-white w-full max-w-5xl max-h-[90vh] overflow-y-auto p-6 space-y-4"><header className="flex items-center justify-between border-b pb-3"><h2 className="text-lg font-bold flex items-center gap-2"><Receipt size={20}/> Record Purchase Bill</h2><button type="button" disabled={busy} onClick={onClose} aria-label="Close"><X/></button></header>{loading?<p role="status">Loading goods receipts…</p>:error?<div role="alert">{error} <button onClick={()=>retry(a=>a+1)}>Retry</button></div>:<form onSubmit={submit} className="space-y-4"><fieldset disabled={busy} className="space-y-4"><div className="grid grid-cols-1 md:grid-cols-2 gap-4"><label className="block">Search GRN<input className="erp-input w-full border rounded-lg p-2" value={search} onChange={e=>setSearch(e.target.value)} placeholder="GRN, supplier or PO number"/></label><label className="block">Select GRN *<select required className="erp-input w-full border rounded-lg p-2" value={id} onChange={e=>setId(e.target.value)}><option value="">Select goods receipt</option>{available.filter(g=>String(g.id)===id||`${g.grnNumber} ${g.supplierName} ${g.poNumber}`.toLowerCase().includes(search.toLowerCase())).map(g=><option key={g.id} value={g.id}>{g.grnNumber} — {g.supplierName}</option>)}</select></label></div>{!available.length&&<p>No unbilled goods receipts with accepted materials.</p>}{grn&&<><div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-gray-50 rounded-lg p-4">{[['Supplier',grn.supplierName],['Purchase order',grn.poNumber],['Warehouse',grn.warehouseName]].map(([k,v])=><div key={k}><span className="text-xs text-gray-500">{k}</span><p className="font-semibold">{v}</p></div>)}</div><div className="overflow-x-auto"><table className="erp-table w-full"><thead><tr>{['Material','Accepted quantity','Unit price','Amount'].map(k=><th key={k}>{k}</th>)}</tr></thead><tbody>{items.map((i,n)=><tr key={n}><td>{i.material}</td><td>{i.acceptedQty}</td><td>{money(i.unitCost)}</td><td>{money(i.gross)}</td></tr>)}</tbody></table></div><div className="bg-gray-50 rounded-lg p-4 space-y-1">{[['Subtotal',subtotal],['Discount',-discount],['GST',gst],['Expected total',total]].map(([k,v])=><div key={k} className="flex justify-between"><span>{k}</span><strong>{complete?money(v):'—'}</strong></div>)}{!complete&&<p role="alert">PO pricing could not be matched unambiguously. Enter the supplier invoice total manually.</p>}</div></>}<div className="grid grid-cols-1 md:grid-cols-2 gap-4">{[['Supplier invoice number',invoice,setInvoice,'text'],['Total bill amount (INR)',amount,setAmount,'number'],['Invoice date',date,setDate,'date'],['Due date',due,setDue,'date']].map(([k,v,set,t])=><label key={k}>{k} *<input required type={t} min={t==='number'?'0.01':k==='Due date'?date:undefined} step={t==='number'?'0.01':undefined} className="erp-input w-full border rounded-lg p-2" value={v} onChange={e=>set(e.target.value)}/></label>)}</div>{grn&&complete&&amount!==''&&Math.abs(Number(amount)-total)>0.005&&<p className="text-amber-700">Invoice differs from expected GRN total by {money(Number(amount)-total)}. Verify before saving.</p>}<p className="text-sm text-gray-500">Payment status: Unpaid. Stock was already received through GRN.</p></fieldset><footer className="flex justify-end gap-2 border-t pt-3"><button type="button" className="erp-secondary" disabled={busy} onClick={onClose}>Cancel</button><button className="erp-primary" disabled={busy||!grn||!invoice.trim()||Number(amount)<=0}>{busy?'Saving…':'Record Purchase'}</button></footer></form>}</div></div>;
+}

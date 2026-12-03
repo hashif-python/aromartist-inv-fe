@@ -6,7 +6,26 @@ export const purchaseApi = {
   deleteGoodsReceipt: (id) => apiClient.delete(`/purchases/grn/${id}/`),
   deletePurchaseBill: (id) => apiClient.delete(`/purchases/bills/${id}/`),
   createPurchaseBill: (data) => apiClient.post('/purchases/bills/', data),
-  recordSupplierPayment: (data) => apiClient.post('/purchases/payments/', data),
+  recordSupplierPayment: (data) => {
+    const methods = {
+      cash: 'Cash',
+      bank: 'Bank',
+      card: 'Card',
+      upi: 'UPI',
+      'bank transfer': 'Bank Transfer',
+      'petty cash': 'Petty Cash',
+    };
+
+    const raw = String(data.method ?? data.paymentMethod ?? 'Bank');
+    const key = raw.trim().toLowerCase()
+      .replace(/[_-]/g, ' ')
+      .replace(/\s+/g, ' ');
+
+    return apiClient.post('/purchases/payments/', {
+      ...data,
+      method: methods[key] ?? raw,
+    });
+  },
   deletePurchaseReturn: (id) => apiClient.delete(`/purchases/returns/${id}/`),
   updatePurchaseReturn: (id, data) => apiClient.patch(`/purchases/returns/${id}/`, data),
   getPurchaseOrders: (params = {}) => apiClient.get('/purchases/orders/', { params }),

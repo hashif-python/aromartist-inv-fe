@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./styles/design-system.css";
+@import "./styles/responsive.css";
 @theme {
   --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --color-page: #f8f9fd;

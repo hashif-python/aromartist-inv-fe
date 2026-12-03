@@ -105,7 +105,7 @@ export default function DirectPOS(){
  const taxable=payable/(1+gstRate/100);
  const includedTax=payable-taxable;
  const itemCount=cart.reduce((n,r)=>n+Number(r.qty||0),0);
- return <div className="space-y-5 pb-10">
+ return <div className="space-y-5 pb-10 responsive-pos">
   <style>{`@media print {body *{visibility:hidden!important} #aroma-thermal,#aroma-thermal *{visibility:visible!important} #aroma-thermal{position:absolute!important;top:0;left:0;width:72mm!important;max-width:72mm!important;padding:0!important;border:0!important;box-shadow:none!important;background:white!important;color:black!important} @page{size:80mm auto;margin:3mm}}`}</style>
   <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 px-6 py-6 text-white shadow-lg">
    <div className="flex flex-wrap items-center justify-between gap-4">
@@ -179,7 +179,7 @@ export default function DirectPOS(){
      </article>)}
     </div>
    </section>
-   <section className="xl:col-span-5 rounded-2xl border border-slate-200 bg-white shadow-lg overflow-hidden xl:sticky xl:top-4">
+   <section className="xl:col-span-5 rounded-2xl border border-slate-200 bg-white shadow-lg overflow-hidden xl:sticky xl:top-24">
     <div className="p-5 border-b border-slate-100 flex items-center justify-between"><div><h2 className="text-lg font-extrabold text-slate-900">Current sale</h2><p className="text-xs text-slate-500">{itemCount} items · Live cart</p></div><span className="rounded-xl bg-slate-900 text-white px-3 py-2 text-sm font-bold">BILL</span></div>
     <div className="px-5 py-3 max-h-[340px] overflow-y-auto space-y-3">
      {!cart.length&&<div className="py-12 text-center"><div className="text-3xl mb-2">🛍️</div><p className="font-semibold text-slate-600">Your cart is empty</p><p className="text-xs text-slate-400 mt-1">Select perfumes from the catalogue</p></div>}

@@ -1,0 +1,69 @@
+/* Shared workspace responsiveness; keep print layouts and desktop data density. */
+@media screen {
+ .erp-main,.erp-page,.erp-page > *, .erp-panel {min-width:0;}
+ .erp-page {max-width:none;}
+ .erp-page :where(h1,h2,h3,p,td) {overflow-wrap:anywhere;}
+ .erp-page :where(.grid) > * {min-width:0;}
+ .erp-page :where(fieldset, input, select, textarea, img, canvas) {max-width:100%;}
+ .erp-page :where(.overflow-x-auto,.overflow-auto,.erp-table-scroll,.bulk-table) {max-width:100%;min-width:0;overscroll-behavior-x:contain;}
+ .erp-table-scroll {width:100%;}
+ .erp-table-scroll table {min-width:max-content;}
+ .erp-table-hint {display:none;}
+ .erp-sidebar nav {min-height:0;overscroll-behavior:contain;}
+ .erp-sidebar {height:100dvh;}
+ .erp-topbar > div:first-child {flex:1;min-width:0;}
+ .erp-topbar > div:last-child {flex-shrink:0;}
+ .erp-topbar .relative > .erp-panel {max-width:calc(100vw - 24px);}
+ .erp-header-actions {max-width:100%;}
+ .erp-page-header .eyebrow {flex-wrap:wrap;}
+ .erp-page :where([role=dialog]:not(.fixed):not(.erp-dialog-backdrop), .erp-dialog) {max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;}
+ .erp-page :where(.fixed.inset-0) {overscroll-behavior:contain;}
+ .po-options {overscroll-behavior:contain;overflow-wrap:anywhere;}
+ .erp-stat .stat-label {padding-right:40px;}
+ .erp-stat .stat-value {overflow-wrap:anywhere;}
+ .erp-page .po-form > .grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));}
+}
+@media screen and (max-width:1023px) {
+ .erp-sidebar {width:min(300px,calc(100vw - 40px));visibility:hidden;}
+ .erp-sidebar.is-open {visibility:visible;}
+ .erp-sidebar.is-open .erp-nav-link {justify-content:flex-start;}
+ .erp-sidebar.is-open .erp-sidebar-footer {padding-bottom:max(16px,env(safe-area-inset-bottom));}
+ .erp-page {padding:20px clamp(12px,2.5vw,24px) 32px;}
+ .erp-table-scroll {max-height:none;}
+ .erp-table-scroll thead {position:static;}
+ .erp-table-hint {display:block;padding:8px 14px;font-size:11px;color:var(--muted);border-bottom:1px solid var(--border);}
+ .erp-page .perfume-editor .recipe-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media screen and (max-width:639px) {
+ .erp-topbar {height:64px;padding:0 10px;gap:6px;}
+ .erp-topbar > div {gap:6px;}
+ .erp-topbar > div:last-child > .erp-secondary {padding:8px 10px;min-width:40px;}
+ .erp-page {padding:16px 12px max(28px,env(safe-area-inset-bottom));}
+ .erp-page h1 {font-size:22px;}
+ .erp-page-header {margin-bottom:16px;gap:10px;}
+ .erp-page-header > div:first-child {width:100%;}
+ .erp-header-actions {width:100%;gap:8px;}
+ .erp-header-actions > * {flex:1 1 135px;}
+ .erp-header-actions > div > * {width:100%;}
+ .erp-page :where(.erp-primary,.erp-secondary,.erp-icon-button) {min-height:44px;white-space:normal;}
+ .erp-page :where(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select,textarea), .erp-auth input {font-size:16px;min-height:44px;}
+ .erp-page :where(input[type=checkbox],input[type=radio]) {min-width:18px;min-height:18px;}
+ .erp-page .erp-panel:not(.erp-stat) {border-radius:12px;}
+ .erp-page :where(.erp-panel.p-6,.erp-panel.p-8,.erp-panel.p-5) {padding:14px;}
+ .erp-page .po-form {padding:12px;}
+ .erp-page .po-form > .grid {grid-template-columns:minmax(0,1fr);padding:12px;}
+ .erp-page .perfume-editor .recipe-grid,.erp-page .perfume-editor .blend-row,.erp-page .perfume-editor .recipe-packaging {grid-template-columns:minmax(0,1fr);}
+ .erp-page .perfume-editor .recipe-footer > button {flex:1 1 100%;}
+ .erp-table th,.erp-table td {padding:10px 12px;}
+ .erp-table-footer {padding:12px;justify-content:center;}
+ .erp-table-footer > p {width:100%;text-align:center;}
+ .erp-table-footer button {min-width:44px;min-height:44px;}
+ .erp-dialog-backdrop,.erp-page .fixed.inset-0:has([role=dialog]),.erp-page [role=dialog].fixed.inset-0 {padding:8px;}
+ .erp-dialog,.erp-page [role=dialog]:not(.fixed):not(.erp-dialog-backdrop),.erp-page [role=dialog].fixed.inset-0 > :is(div,form) {max-width:100%;max-height:calc(100dvh - 16px);overflow-y:auto;}
+ .erp-dialog {padding:16px;}
+ .erp-dialog.self-start {margin-top:0;}
+ .erp-page .responsive-pos section {min-width:0;}
+ .responsive-pos .grid.max-h-\[660px\] {max-height:50dvh;}
+ .erp-auth-form {padding:24px 16px;}
+ .po-options [role=option] {min-height:44px;}
+}

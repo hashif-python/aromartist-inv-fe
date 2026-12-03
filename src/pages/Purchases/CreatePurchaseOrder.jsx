@@ -1,3 +1,5 @@
+import SearchablePurchaseSelect from './SearchablePurchaseSelect';
+import './PurchaseOrderLayout.css';
 import React, { useState, useEffect } from 'react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { SelectInput, DateInput, TextArea } from '../../components/forms/FormControls';
@@ -30,6 +32,9 @@ export const CreatePurchaseOrder = () => {
     new Date(Date.now() + 10 * 86400000).toISOString().split('T')[0]
   );
   const [notes, setNotes] = useState('');
+  const [discountMode,setDiscountMode]=useState('percentage');
+  const [discountValue,setDiscountValue]=useState('0');
+  const [gstRate,setGstRate]=useState('0');
 
   // Line items supporting: material, quantity, unit, rate, discount, tax and total
   const [items, setItems] = useState([{material: routeLocation.state?.materialCode || '', qty: 1, unit: '', rate: 0, discount: 0, tax: 0}]);
@@ -93,10 +98,12 @@ export const CreatePurchaseOrder = () => {
   };
 
   // Section 2 Calculations: subtotal, discount, tax and grand total
-  const subtotal = items.reduce((sum, item) => sum + Number(item.qty || 0) * Number(item.rate || 0), 0);
-  const discountTotal = items.reduce((sum, item) => sum + Number(item.discount || 0), 0);
-  const taxTotal = items.reduce((sum, item) => sum + Number(item.tax || 0), 0);
-  const grandTotal = Math.max(0, subtotal - discountTotal + taxTotal);
+  const money = n => Math.round((n + Number.EPSILON)*100)/100;
+  const subtotal = money(items.reduce((sum,item)=>sum+money(Number(item.qty||0)*Number(item.rate||0)),0));
+  const discountTotal = money(Math.min(subtotal,Math.max(0,Number(discountValue)||0)*(discountMode==='percentage'?subtotal/100:1)));
+  const taxable = money(subtotal-discountTotal);
+  const taxTotal = money(taxable*Number(gstRate||0)/100);
+  const grandTotal = money(taxable+taxTotal);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -137,15 +144,14 @@ export const CreatePurchaseOrder = () => {
       }
     }
 
+    if (!Number.isFinite(Number(discountValue)) || Number(discountValue)<0 || Number(discountValue)>(discountMode==='percentage'?100:subtotal) || !Number.isFinite(Number(gstRate)) || Number(gstRate)<0 || Number(gstRate)>100) {toast.error('Enter a valid discount and GST rate.');return;}
     try {
       const poItems = items.map((i) => ({
         material: i.material,
         qty: Number(i.qty),
         unit: i.unit,
         rate: Number(i.rate),
-        discount: Number(i.discount),
-        tax: Number(i.tax),
-        total: Number(i.qty) * Number(i.rate) - Number(i.discount) + Number(i.tax),
+        total: money(Number(i.qty)*Number(i.rate)),
       }));
 
       await purchaseApi.createPurchaseOrder({
@@ -155,6 +161,7 @@ export const CreatePurchaseOrder = () => {
         expectedDate,
         notes,
         items: poItems,
+        discountMode, discountValue: Number(discountValue), gstRate: Number(gstRate),
         subtotal,
         discountTotal,
         taxTotal,
@@ -172,7 +179,7 @@ export const CreatePurchaseOrder = () => {
     <div className="space-y-6">
       <PageHeader
         title="Create Purchase Order"
-        subtitle="Issue raw material restock order with line item discounts, tax & receiving warehouse"
+        subtitle="Issue raw material restock order with order-level discount, GST & receiving warehouse"
         secondaryActions={[
           <button
             key="back"
@@ -187,11 +194,11 @@ export const CreatePurchaseOrder = () => {
 
       {loadError && <div role="alert" className="erp-panel p-4 mb-4 text-rose-700">{loadError}<button type="button" className="erp-secondary ml-3" onClick={loadMasterData}>Retry</button></div>}
       {!loading&&!loadError&&!rawMaterials.length&&<p className="erp-panel p-4 mb-4">No active materials. Create a raw material before purchasing.</p>}
-      <form onSubmit={handleSubmit} className="erp-panel  p-6    space-y-6">
+      <form onSubmit={handleSubmit} className="erp-panel p-6 space-y-6 po-form">
         {/* Section 2 Header Fields */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 bg-gray-50 p-4 rounded-xl border border-gray-200">
-          <SelectInput
-            label="Supplier (Searchable)"
+          <SearchablePurchaseSelect
+            label="Supplier"
             required
             value={supplierName}
             onChange={(e) => setSupplierName(e.target.value)}
@@ -239,30 +246,25 @@ export const CreatePurchaseOrder = () => {
           </div>
 
           <div className="overflow-x-auto border border-gray-200 rounded-xl">
-            <table className="erp-table w-full text-left border-collapse text-xs">
-              <thead>
+            <table className="erp-table po-lines w-full text-left border-collapse text-xs">
+              <colgroup><col style={{width:"45%"}}/><col style={{width:"12%"}}/><col style={{width:"9%"}}/><col style={{width:"15%"}}/><col style={{width:"14%"}}/><col style={{width:"5%"}}/></colgroup><thead>
                 <tr className="bg-gray-50 border-b border-gray-200 text-gray-700 font-bold uppercase">
                   <th className="p-3">Material Item</th>
                   <th className="p-3 w-28">Quantity</th>
                   <th className="p-3 w-20">Unit</th>
                   <th className="p-3 w-28">Rate (INR)</th>
-                  <th className="p-3 w-24">Discount</th>
-                  <th className="p-3 w-24">Tax</th>
                   <th className="p-3 w-32 text-right">Line Total</th>
                   <th className="p-3 w-12 text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {items.map((item, idx) => {
-                  const lineTotal =
-                    Number(item.qty || 0) * Number(item.rate || 0) -
-                    Number(item.discount || 0) +
-                    Number(item.tax || 0);
+                  const lineTotal = money(Number(item.qty||0)*Number(item.rate||0));
 
                   return (
                     <tr key={idx} className="hover:bg-gray-50/50">
                       <td className="p-2">
-                        <SelectInput label={`Material ${idx+1}`} required
+                        <SearchablePurchaseSelect ariaLabel={`Material ${idx+1}`} required
                           value={item.material} onChange={e=>updateItem(idx,'material',e.target.value)}
                           options={[{value:'',label:loading?'Loading materials…':'Select material…'},...rawMaterials.map(m=>({value:m.code,label:`${m.name} (${m.code}) — ${m.unit}`}))]}/>
 
@@ -295,26 +297,6 @@ export const CreatePurchaseOrder = () => {
                           onChange={(e) => updateItem(idx, 'rate', Number(e.target.value))}
                           className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-xs font-bold text-gray-900 focus:outline-none focus:border-[var(--primary)]"
                           required
-                        />
-                      </td>
-                      <td className="p-2">
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={item.discount}
-                          onChange={(e) => updateItem(idx, 'discount', Number(e.target.value))}
-                          className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-xs focus:outline-none focus:border-[var(--primary)]"
-                        />
-                      </td>
-                      <td className="p-2">
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={item.tax}
-                          onChange={(e) => updateItem(idx, 'tax', Number(e.target.value))}
-                          className="w-full px-2 py-1.5 border border-gray-200 rounded-lg text-xs focus:outline-none focus:border-[var(--primary)]"
                         />
                       </td>
                       <td className="p-2 text-right font-bold text-gray-900">
@@ -356,12 +338,19 @@ export const CreatePurchaseOrder = () => {
               <span>Subtotal:</span>
               <span className="font-bold text-gray-900">{formatCurrency(subtotal)}</span>
             </div>
+            <div className="grid grid-cols-2 gap-3">
+              <label>Discount type<select className="w-full border rounded-lg p-2" value={discountMode} onChange={e=>{setDiscountMode(e.target.value);setDiscountValue('0');}}><option value="percentage">Percentage (%)</option><option value="fixed">Fixed amount (INR)</option></select></label>
+              <label>Discount<input className="w-full border rounded-lg p-2" type="number" min="0" max={discountMode==='percentage'?100:subtotal} step="0.01" required value={discountValue} onChange={e=>setDiscountValue(e.target.value)}/></label>
+            </div>
             <div className="flex justify-between text-rose-600">
               <span>Total Discount:</span>
               <span className="font-bold">-{formatCurrency(discountTotal)}</span>
             </div>
+            <div className="flex justify-between"><span>Taxable amount:</span><strong>{formatCurrency(taxable)}</strong></div>
+            <label className="flex items-center justify-between gap-3">GST rate (%)<input className="w-32 border rounded-lg p-2 text-right" type="number" min="0" max="100" step="0.01" required value={gstRate} onChange={e=>setGstRate(e.target.value)}/></label>
+            <p className="text-gray-500">Use a single applicable GST rate for all items in this order.</p>
             <div className="flex justify-between text-gray-600">
-              <span>Total Tax:</span>
+              <span>Total GST:</span>
               <span className="font-bold text-gray-900">+{formatCurrency(taxTotal)}</span>
             </div>
             <div className="flex justify-between text-sm font-bold text-gray-900 pt-2.5 border-t border-gray-200">
