@@ -1,5 +1,6 @@
 import React,{useState,useCallback,useEffect,Suspense} from 'react';
 import {LoadingSkeleton} from '../common/StatCard';
+import {NavigationLoader} from './NavigationLoader';
 import {Outlet,useLocation} from 'react-router-dom';
 import {useAuth} from '../../context/AuthContext';
 import {pageContext} from './navigation';
@@ -13,5 +14,5 @@ export const DashboardLayout=()=>{
  useEffect(()=>{close()},[location.pathname,close]);
  useEffect(()=>{const media=window.matchMedia("(min-width: 1024px)");const sync=()=>{if(media.matches)close()};media.addEventListener("change",sync);return()=>media.removeEventListener("change",sync)},[close]);
  const toggle=()=>setCollapsed(c=>{localStorage.setItem('perfumosol.nav.collapsed',String(!c));return !c});
- return <div className={`erp-app ${collapsed?'is-collapsed':''}`}><a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] erp-primary">Skip to content</a><Sidebar isOpen={open} onClose={close} collapsed={collapsed} onToggle={toggle}/><div className="erp-main" inert={open||undefined}><Topbar onOpenSidebar={()=>setOpen(true)}/><main id="main-content" tabIndex={-1} className="erp-page"><Suspense fallback={<LoadingSkeleton label="Loading page"/>}>{allowed?<Outlet/>:<section className="erp-panel p-8"><h1>Access restricted</h1><p>Your role does not permit this page. Contact your administrator.</p></section>}</Suspense></main></div></div>;
+ return <div className={`erp-app ${collapsed?'is-collapsed':''}`}><a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] erp-primary">Skip to content</a><Sidebar isOpen={open} onClose={close} collapsed={collapsed} onToggle={toggle}/><div className="erp-main" inert={open||undefined}><Topbar onOpenSidebar={()=>setOpen(true)}/><main id="main-content" tabIndex={-1} className="erp-page"><NavigationLoader route={location.pathname+location.search}/><Suspense fallback={<LoadingSkeleton label="Loading page"/>}>{allowed?<Outlet/>:<section className="erp-panel p-8"><h1>Access restricted</h1><p>Your role does not permit this page. Contact your administrator.</p></section>}</Suspense></main></div></div>;
 };

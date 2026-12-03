@@ -1,4 +1,5 @@
 import axios from "axios";
+import { beginRequest, currentRoute } from "./navigationRequests";
 import { toast } from "sonner";
 
 export const API_BASE_URL = (
@@ -33,6 +34,18 @@ export const refreshSession = () => {
 };
 apiClient.interceptors.request.use((config) => {
   if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`;
+  // Wrap the actual adapter, so success, errors and cancellations all settle.
+  // Preserve the initiating route when an authentication retry is dispatched.
+  if (config.method === "get" && !config.url?.includes("/auth/") && !config._navigationWrapped) {
+    const adapter = axios.getAdapter(config.adapter || apiClient.defaults.adapter);
+    const route = currentRoute();
+    config._navigationWrapped = true;
+    config.adapter = async request => {
+      const finish = beginRequest(route);
+      try { return await adapter(request); }
+      finally { finish(); }
+    };
+  }
   return config;
 });
 export const errorMessage = (error) => {

@@ -1,0 +1,8 @@
+.erp-navigation-loader{position:sticky;top:0;z-index:20;height:0;pointer-events:none;display:flex;justify-content:center;isolation:isolate}
+.erp-navigation-loader__track{position:absolute;top:0;left:0;right:0;height:3px;overflow:hidden;background:#ede9fe;border-radius:3px}
+.erp-navigation-loader__track>span{display:block;width:35%;height:100%;background:#5118f5;border-radius:3px;animation:erp-navigation-progress 1.25s ease-in-out infinite}
+.erp-navigation-loader__pill{position:absolute;top:12px;display:flex;align-items:center;gap:10px;padding:10px 16px;max-width:calc(100% - 16px);background:#fff;color:#25213d;border:1px solid #e5ddfa;border-radius:12px;box-shadow:0 4px 18px #21182920;font-size:13px;font-weight:600;white-space:nowrap}
+.erp-navigation-loader__spinner{width:18px;height:18px;flex:none;border:2px solid #e5ddfa;border-top-color:#5118f5;border-radius:50%;animation:erp-navigation-spin .8s linear infinite}
+@keyframes erp-navigation-spin{to{transform:rotate(360deg)}}
+@keyframes erp-navigation-progress{from{transform:translateX(-100%)}to{transform:translateX(390%)}}
+@media(prefers-reduced-motion:reduce){.erp-navigation-loader__spinner,.erp-navigation-loader__track>span{animation:none}.erp-navigation-loader__track>span{width:100%}}
