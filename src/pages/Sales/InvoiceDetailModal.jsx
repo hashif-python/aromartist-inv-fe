@@ -86,7 +86,7 @@ export const InvoiceDetailModal = ({ isOpen, invoice, onClose, thermal = false }
               <div className={thermal ? "text-left" : "text-right"}>
                 <p><strong>Customer:</strong> {invoice.customerName}</p>
                 <p><strong>Mobile:</strong> {invoice.customerMobile}</p>
-                <p><strong>Payment Method:</strong> <span className="font-bold text-emerald-700">{invoice.paymentMethod || 'Cash'}</span></p>
+                <p><strong>Payment Method:</strong> <span className="font-bold text-emerald-700">{invoice.paymentMethod || 'Cash'}</span></p>{invoice.payments?.map(p=><p key={p.method}>{p.method}: ₹{Number(p.amount).toFixed(2)}</p>)}
               </div>
             </div>
 

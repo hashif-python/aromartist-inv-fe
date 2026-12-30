@@ -1,10 +1,12 @@
+import {useNavigate,useLocation} from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 import { apiClient, errorMessage } from '../../api/client';
 import './Offers.css';
+import {useAuth} from '../../context/AuthContext';
 
 const initialForm = {
   name: '', code: '', description: '', offer_type: 'BUY_X_GET_Y',
-  status: 'draft', buy_quantity: 1, get_quantity: 1,
+  status: 'draft', automatic:true, repeatable:true, starts_at:null, ends_at:null, buy_quantity: 1, get_quantity: 1,
   discount_percentage: 0, discount_amount: 0, products: [], branches: [],
 };
 const types = [
@@ -15,6 +17,12 @@ const types = [
 const pretty = (value) => value.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 
 export default function Offers() {
+  const {hasPermission}=useAuth();
+  const navigate=useNavigate();const location=useLocation();
+  const base='/sales/offers';const parts=location.pathname.slice(base.length).split('/').filter(Boolean);
+  const mode=parts[0]==='create'?'create':parts[1]==='edit'?'edit':parts[0]?'detail':'list';
+  const id=mode==='edit'||mode==='detail'?parts[0]:null;
+  const [search,setSearch]=useState('');const [status,setStatus]=useState('');
   const [rows, setRows] = useState([]);
   const [form, setForm] = useState({ ...initialForm });
   const [editing, setEditing] = useState(null);
@@ -41,6 +49,8 @@ export default function Offers() {
       .catch(() => {});
   }, []);
 
+  useEffect(()=>{let live=true;if(mode==='create'){reset();}else if(id){setEditing(id);setBusy(true);apiClient.get(`/offers/${id}/`).then(({data})=>{if(live)setForm({...initialForm,...data});}).catch(e=>{if(live)setError(errorMessage(e));}).finally(()=>{if(live)setBusy(false);});}return()=>{live=false;};},[location.pathname]);
+  const remove=async(o)=>{if(!window.confirm(`Delete ${o.name}?`))return;try{await apiClient.delete(`/offers/${o.id}/`);navigate(base);await refresh();}catch(e){setError(errorMessage(e));}};
   const save = async (event) => {
     event.preventDefault();
     setBusy(true);
@@ -50,6 +60,7 @@ export default function Offers() {
       else await apiClient.post('/offers/', form);
       reset();
       await refresh();
+      navigate(base);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -73,6 +84,7 @@ export default function Offers() {
     </label>
   );
 
+  if(!hasPermission("*"))return <p>Administrator access required.</p>;
   return (
     <main className="offers-page">
       <header className="offers-header">
@@ -84,7 +96,9 @@ export default function Offers() {
 
       {error && <div className="offers-alert" role="alert">{error}</div>}
 
-      <section className="offers-panel">
+      {mode==='list'&&<><div className="offers-actions"><input className="offer-control" placeholder="Search offers" value={search} onChange={e=>setSearch(e.target.value)}/><select className="offer-control" value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option>{["draft","active","paused","archived"].map(x=><option key={x}>{x}</option>)}</select><button className="offers-button offers-button-primary" onClick={()=>navigate(base+"/create")}>Create offer</button></div></>}
+      {mode==='detail'&&<section className="offers-panel"><h2>{form.name}</h2><p>{form.code} · {form.offer_type} · {form.status}</p><p>{form.description}</p><p>{form.offer_type==='BUY_X_GET_Y'?`Buy ${form.buy_quantity}, get ${form.get_quantity} cheapest eligible units free`:form.offer_type==='PERCENTAGE_DISCOUNT'?`${form.discount_percentage}% discount`:`₹${form.discount_amount} per unit`}</p><p>{form.products.length||"All"} eligible products</p><button onClick={()=>navigate(base)}>Back</button> <button onClick={()=>navigate(base+"/"+id+"/edit")}>Edit</button></section>}
+      {(mode==='create'||mode==='edit')&&<section className="offers-panel">
         <div className="offers-panel-heading">
           <div>
             <h2>{editing ? 'Edit offer' : 'Create offer'}</h2>
@@ -123,6 +137,7 @@ export default function Offers() {
             )}
           </div>
 
+          <div className="offers-form-grid">{['starts_at','ends_at'].map(k=><label key={k}>{k==='starts_at'?'Starts':'Ends'}<input type="datetime-local" className="offer-control" value={form[k]?new Date(new Date(form[k]).getTime()-new Date(form[k]).getTimezoneOffset()*60000).toISOString().slice(0,16):''} onChange={e=>update(k,e.target.value?new Date(e.target.value).toISOString():null)}/></label>)}<label><input type="checkbox" checked={form.automatic} onChange={e=>update('automatic',e.target.checked)}/> Automatic offer</label><label><input type="checkbox" checked={form.repeatable} onChange={e=>update('repeatable',e.target.checked)}/> Repeatable</label></div>
           <div className="offers-product-section">
             <div className="offers-product-heading">
               <div>
@@ -144,28 +159,24 @@ export default function Offers() {
           </div>
 
           <div className="offers-actions">
-            {editing && <button type="button" className="offers-button offers-button-secondary" onClick={reset}>Cancel</button>}
+            {<button type="button" className="offers-button offers-button-secondary" onClick={()=>navigate(base)}>Cancel</button>}
             <button type="submit" className="offers-button offers-button-primary" disabled={busy}>{busy ? 'Saving…' : editing ? 'Update offer' : 'Save offer'}</button>
           </div>
         </form>
-      </section>
+      </section>}
 
-      {rows.length > 0 && (
+      {mode==='list' && (
         <section className="offers-existing" aria-label="Existing offers">
           <h2>Existing offers</h2>
           <div className="offers-list">
-            {rows.map(offer => (
+            {rows.filter(o=>(!status||o.status===status)&&`${o.name} ${o.code}`.toLowerCase().includes(search.toLowerCase())).map(offer => (
               <article className="offers-list-item" key={offer.id}>
                 <div>
                   <strong>{offer.name}</strong>
                   <p>{offer.code} · {pretty(offer.offer_type)} · {pretty(offer.status)}</p>
                   {offer.description && <p>{offer.description}</p>}
                 </div>
-                <button className="offers-button offers-button-secondary" type="button" onClick={() => {
-                  setEditing(offer.id);
-                  setForm({ ...initialForm, ...offer, products: offer.products || [], branches: offer.branches || [] });
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}>Edit</button>
+                <div className="offers-actions"><button className="offers-button offers-button-secondary" onClick={()=>navigate(base+'/'+offer.id)}>View</button><button className="offers-button offers-button-secondary" onClick={()=>navigate(base+'/'+offer.id+'/edit')}>Edit</button><button className="offers-button offers-button-secondary" onClick={()=>remove(offer)}>Delete</button></div>
               </article>
             ))}
           </div>

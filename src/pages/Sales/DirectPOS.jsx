@@ -6,6 +6,8 @@ import {RecipeEditor} from './ProductRecipe';
 const money=n=>`INR ${Number(n||0).toFixed(2)}`;
 export default function DirectPOS(){
  const {user,hasPermission,singleLocationMode,storeSetup}=useAuth();const [workspace,setWorkspace]=useState({branches:[]}),[branchId,setBranch]=useState(storeSetup?.branchId||user?.branchId||''),[physicalBranchId,setPhysical]=useState(''),[products,setProducts]=useState([]),[search,setSearch]=useState(''),[cart,setCart]=useState([]),[creating,setCreating]=useState(false),[customers,setCustomers]=useState([]),[customerId,setCustomer]=useState('cust-walkin'),[method,setMethod]=useState('Cash'),[cash,setCash]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[quote,setQuote]=useState(null),[receipt,setReceipt]=useState(null),[pending,setPending]=useState(null),[confirmSale,setConfirmSale]=useState(null);const lock=useRef(false);
+ const [payments,setPayments]=useState([{method:'Cash',amount:''},{method:'UPI',amount:''}]);
+ const splitTotal=payments.reduce((n,p)=>n+Math.round(Number(p.amount||0)*100),0);
  const storageKey=`blend_checkout_${user?.id}`;const branch=workspace.branches.find(b=>b.id===branchId);const physical=workspace.branches.filter(b=>branch?.physicalBranches?.includes(b.id)&&!b.isVirtual);const usable=!!branch&&(!branch.isVirtual||!!physicalBranchId);
 
  const [posCatalogueLoading,setPosCatalogueLoading]=useState(true),[posCatalogueError,setPosCatalogueError]=useState(''),[posPage,setPosPage]=useState(1);
@@ -64,7 +66,7 @@ export default function DirectPOS(){
  const productOffers=id=>activeOffers.filter(o=>(o.products||[]).some(p=>String(typeof p==='object'?p.id:p)===String(id)));
  const offerLabel=o=>o.offer_type==='BUY_X_GET_Y'?`Buy ${o.buy_quantity} Get ${o.get_quantity}`:o.offer_type==='PERCENTAGE_DISCOUNT'?`${o.discount_percentage}% OFF`:o.offer_type==='FIXED_DISCOUNT'?`${money(o.discount_amount)} OFF`:o.name;
  const total=cart.reduce((n,r)=>n+r.qty*Number(r.price),0);
- const done=i=>{setConfirmSale(null);setReceipt(i);setCart([]);setQuote(null);setPending(null);sessionStorage.removeItem(storageKey);reload();};
+ const done=i=>{setConfirmSale(null);setReceipt(i);setPayments([{method:'Cash',amount:''},{method:'UPI',amount:''}]);setCash('');setMethod('Cash');setCart([]);setQuote(null);setPending(null);sessionStorage.removeItem(storageKey);reload();};
  const status=async()=>{setBusy(true);try{const r=await api.get('/perfume-status/',{params:{checkoutKey:pending.checkoutKey}});if(r.data.invoice)done(r.data.invoice);else setError('No posted invoice found. Retry the saved original payment request below; do not create a fresh checkout.');}catch(e){setError(errorMessage(e));}finally{setBusy(false);}};
  const post=async(payload)=>{const r=await api.post('/sales/pos/checkout/',payload);done(r.data.invoice);};
  const pay=async()=>{
@@ -72,9 +74,11 @@ export default function DirectPOS(){
   lock.current=true;setBusy(true);setError('');
   try{
    if(pending){const state=await api.get('/perfume-status/',{params:{checkoutKey:pending.checkoutKey}});if(state.data.invoice)return done(state.data.invoice);return await post(pending);}
-   const payload={branchId,physicalBranchId,cart:cart.map(({productId,recipeRevision,pricingToken,qty})=>({productId,recipeRevision,pricingToken,qty})),customerId,paymentMethod:method,gstRate,interState,discount:Number(discountAmount.toFixed(2)),checkoutKey:crypto.randomUUID(),tendered:Number(cash||payable)};
+   const payload={branchId,physicalBranchId,cart:cart.map(({productId,recipeRevision,pricingToken,qty})=>({productId,recipeRevision,pricingToken,qty})),customerId,paymentMethod:method,...(method==='Split'?{payments}:{}),gstRate,interState,discount:Number(discountAmount.toFixed(2)),checkoutKey:crypto.randomUUID(),tendered:Number(cash||payable)};
    const r=await api.post('/perfume-quote/',payload);
    setQuote(r.data);
+   payload.expectedTotal=Number(r.data.total);
+   if(method==='Split'&&(payments.length<2||new Set(payments.map(p=>p.method)).size!==payments.length||payments.some(p=>!/^\d+(\.\d{1,2})?$/.test(p.amount)||Number(p.amount)<=0)||splitTotal!==Math.round(Number(r.data.total)*100)))throw Error('Enter distinct payment methods and amounts matching the final total.');
    if(method==='Cash'&&Number(cash||payable)<Number(r.data.total))throw Error('Cash received is below the total.');
    setConfirmSale({payload,quote:r.data,branchName:branch.isVirtual?physical.find(b=>b.id===physicalBranchId)?.name:branch.name});
   }catch(e){setError(e.response||e.request?errorMessage(e):e.message);}
@@ -190,7 +194,8 @@ export default function DirectPOS(){
     </div>
     <div className="p-5 bg-slate-50 border-t border-slate-200 space-y-4">
      <label className="block text-xs font-bold text-slate-600">Customer<select className="erp-input mt-1 w-full" disabled={!!pending||busy} value={customerId} onChange={e=>setCustomer(e.target.value)}><option value="cust-walkin">Walk-in customer</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name} · {c.mobile}</option>)}</select></label>
-     <label className="block text-xs font-bold text-slate-600">Payment method<select className="erp-input mt-1 w-full" value={method} disabled={!!pending||busy} onChange={e=>setMethod(e.target.value)}>{['Cash','Card','UPI','Bank Transfer'].map(m=><option key={m}>{m}</option>)}</select></label>
+     <label className="block text-xs font-bold text-slate-600">Payment method<select className="erp-input mt-1 w-full" value={method} disabled={!!pending||busy} onChange={e=>setMethod(e.target.value)}>{['Cash','Card','UPI','Bank Transfer','Split'].map(m=><option key={m}>{m}</option>)}</select></label>
+     {method==='Split'&&<div className="space-y-2">{payments.map((p,i)=><div key={i} className="flex gap-2"><select aria-label="Payment method" className="erp-input w-1/2" disabled={!!pending||busy} value={p.method} onChange={e=>setPayments(old=>old.map((x,j)=>j===i?{...x,method:e.target.value}:x))}>{['Cash','UPI','Card','Bank Transfer'].map(m=><option key={m} disabled={payments.some((x,j)=>j!==i&&x.method===m)}>{m}</option>)}</select><input aria-label="Payment amount" className="erp-input min-w-0 flex-1" type="number" min="0.01" step="0.01" value={p.amount} disabled={!!pending||busy} onChange={e=>setPayments(old=>old.map((x,j)=>j===i?{...x,amount:e.target.value}:x))}/><button type="button" disabled={!!pending||busy||payments.length<=2} onClick={()=>setPayments(old=>old.filter((_,j)=>j!==i))}>Remove</button></div>)}<button type="button" className="erp-primary" disabled={!!pending||busy||payments.length>=4} onClick={()=>setPayments(old=>[...old,{method:['Cash','UPI','Card','Bank Transfer'].find(m=>!old.some(x=>x.method===m)),amount:''}])}>Add payment</button><p>Remaining: {money(payable-splitTotal/100)}</p></div>}
      {method==='Cash'&&<label className="block text-xs font-bold text-slate-600">Cash received<input className="erp-input mt-1 w-full" type="number" min="0" step="0.01" disabled={!!pending||busy} value={cash} onChange={e=>setCash(e.target.value)} placeholder={String(payable.toFixed(2))}/></label>}
      <div className="rounded-xl border border-violet-100 bg-white p-3 space-y-3">
        <div className="text-xs font-bold text-slate-700">Order discount</div>
@@ -215,7 +220,7 @@ export default function DirectPOS(){
   {Number(receipt.taxTotal||0)>0 && <div className="flex justify-between"><span>Taxable value</span><span>{money(Number(receipt.total||0)-Number(receipt.taxTotal||0))}</span></div>}
   {Number(receipt.taxTotal||0)===0 && <p className="text-[10px] mt-1">No GST posted on this invoice.</p>}
  </div><div className="border-t border-dashed border-black my-3"/>
- <div className="flex justify-between font-black text-base"><span>TOTAL</span><span>{money(receipt.total)}</span></div><p className="mt-2">Paid via {receipt.paymentMethod}</p><div className="border-t border-dashed border-black my-3"/><p className="text-center">THANK YOU · VISIT AGAIN</p><p className="text-center text-[10px] mt-2">Powered by Perfumosol</p></div><p className="text-center text-xs text-slate-500 mt-3">Invoice saved in Sales → Invoices. Ingredients were deducted once.</p></div>}
+ <div className="flex justify-between font-black text-base"><span>TOTAL</span><span>{money(receipt.total)}</span></div><p className="mt-2">Paid via {receipt.paymentMethod}</p>{receipt.payments?.map(p=><div key={p.method}>{p.method}: {money(p.amount)}</div>)}<div className="border-t border-dashed border-black my-3"/><p className="text-center">THANK YOU · VISIT AGAIN</p><p className="text-center text-[10px] mt-2">Powered by Perfumosol</p></div><p className="text-center text-xs text-slate-500 mt-3">Invoice saved in Sales → Invoices. Ingredients were deducted once.</p></div>}
 
  {confirmSale&&<div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/70 p-4" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)setConfirmSale(null);}}>
   <div role="dialog" aria-modal="true" aria-labelledby="confirm-perfume-sale-title" className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
@@ -223,7 +228,7 @@ export default function DirectPOS(){
    <div className="space-y-3 px-6 py-5 text-sm">
     <div className="flex justify-between gap-3"><span className="text-slate-500">Branch</span><strong className="text-right">{confirmSale.branchName}</strong></div>
     <div className="flex justify-between"><span className="text-slate-500">Items</span><strong>{itemCount}</strong></div>
-    <div className="flex justify-between"><span className="text-slate-500">Payment method</span><strong>{confirmSale.payload.paymentMethod}</strong></div>
+    <div className="flex justify-between"><span className="text-slate-500">Payment method</span><strong>{confirmSale.payload.paymentMethod}</strong></div>{confirmSale.payload.payments?.map(p=><div key={p.method}>{p.method}: {money(p.amount)}</div>)}
     <div className="border-t border-slate-200 pt-3 flex justify-between"><span className="text-slate-500">Subtotal</span><strong>{money(total)}</strong></div>
     <div className="flex justify-between"><span className="text-slate-500">Discount</span><strong className="text-emerald-700">−{money(confirmSale.quote.discount ?? confirmSale.payload.discount)}</strong></div>
     <div className="flex justify-between"><span className="text-slate-500">GST (invoice-recorded)</span><strong>{money(confirmSale.quote.taxTotal||0)}</strong></div>

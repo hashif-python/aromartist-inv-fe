@@ -173,7 +173,7 @@ export default function App() {
             {/* Sales */}
             <Route path="sales/pos" element={<DirectPOS />} />
             <Route path="sales/settlement" element={<DailySettlement />} />
-            <Route path="sales/offers" element={<Offers />} />
+            <Route path="sales/offers/*" element={<Offers />} />
             <Route path="sales/invoices" element={<InvoiceList />} />
             <Route path="sales/customers" element={<CustomerList />} />
 

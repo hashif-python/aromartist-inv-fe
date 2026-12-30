@@ -1,3 +1,4 @@
+import {CollectionSummary} from './CollectionSummary';
 import React, { useState, useEffect } from 'react';
 import { financeApi } from '../../api/financeApi';
 import { PageHeader } from '../../components/common/PageHeader';
@@ -66,6 +67,7 @@ export const ReportCenter = () => {
       {/* Report Module Tabs */}
       <div className="erp-tabs mb-6" role="tablist" aria-label="Report categories">
         {[
+          { id: 'Collections', label: 'Payment Collections', icon: DollarSign },
           { id: 'Sales', label: 'Sales Report', icon: DollarSign },
           { id: 'Inventory', label: 'Inventory Report', icon: Package },
           { id: 'Production', label: 'Production Report', icon: FlaskConical },
@@ -92,6 +94,7 @@ export const ReportCenter = () => {
       </div>
 
       {/* TAB 1: SALES REPORT */}
+      {activeTab === 'Collections' && <CollectionSummary data={report.collections}/>}
       {activeTab === 'Sales' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
