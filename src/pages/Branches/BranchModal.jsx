@@ -30,6 +30,7 @@ export const BranchModal = ({ isOpen, branch, onClose, onUpdate, initialEdit = f
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [location, setLocation] = useState('');
+  const [phone,setPhone]=useState('');
   const [manager, setManager] = useState('');
   const [status, setStatus] = useState('active');
 
@@ -51,6 +52,7 @@ export const BranchModal = ({ isOpen, branch, onClose, onUpdate, initialEdit = f
       setCode(branch.code || '');
       setName(branch.name || '');
       setLocation(branch.location || '');
+      setPhone(branch.phone || '');
       setManager(branch.manager || '');
       setStatus(branch.status || 'active');
       setActiveTab('Overview');
@@ -99,7 +101,7 @@ export const BranchModal = ({ isOpen, branch, onClose, onUpdate, initialEdit = f
 
     setIsSaving(true);
     try {
-      const updatedData = { code, name, location, manager, status, warehouse:warehouse||null,isVirtual,physicalBranches:isVirtual?physicalBranches:[] };
+      const updatedData = { code, name, location, phone:phone.trim(), manager, status, warehouse:warehouse||null,isVirtual,physicalBranches:isVirtual?physicalBranches:[] };
       await branchApi.updateBranch(branch.id, updatedData);
       toast.success(`Branch ${name} updated successfully!`);
       onUpdate({ ...branch, ...updatedData, warehouseName:warehouses.find(w=>w.id===warehouse)?.name||'' });
@@ -193,6 +195,7 @@ export const BranchModal = ({ isOpen, branch, onClose, onUpdate, initialEdit = f
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
               />
+              <TextInput label="Shop phone (printed on receipts)" type="tel" value={phone} onChange={(e)=>setPhone(e.target.value)} maxLength={40} placeholder="Store contact number"/>
 
               <div className="grid grid-cols-2 gap-4">
                 <TextInput
@@ -280,7 +283,7 @@ export const BranchModal = ({ isOpen, branch, onClose, onUpdate, initialEdit = f
                       <div>
                         <span className="text-gray-500 font-medium block">Physical Address:</span>
                         <span className="font-semibold text-gray-800 flex items-center mt-0.5">
-                          <MapPin className="w-3.5 h-3.5 text-gray-500 mr-1 shrink-0" /> {branch.location}
+                          <MapPin className="w-3.5 h-3.5 text-gray-500 mr-1 shrink-0" /> {branch.location}{branch.phone&&<span className="ml-2">· Tel: {branch.phone}</span>}
                         </span>
                       </div>
                       <div><span className="text-gray-500 font-medium block">Linked Warehouse:</span><span className="font-semibold">{branch.warehouseName||'Not assigned'}</span></div>

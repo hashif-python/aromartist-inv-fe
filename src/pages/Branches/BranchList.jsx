@@ -127,7 +127,7 @@ export const BranchList = () => {
         />
       )}
 
-      {creating && <CreateRecordModal title="Add Branch" fields={[{name:'code',label:'Code',required:true,maxLength:60},{name:'name',label:'Name',required:true,maxLength:160},{name:'location',label:'Physical Location Address',required:true},{name:'warehouse',label:'Linked Warehouse',required:true,options:warehouses.map(w=>({value:w.id,label:w.name}))},{name:'manager',label:'Assigned Manager',required:true},{name:'phone',label:'Phone'},{name:'email',label:'Email',type:'email'},{name:'status',label:'Operational Status',required:true,options:['active','inactive']}]} defaults={{status:'active',unit:'ml',currentCost:'0',minStock:'0'}} save={branchApi.createBranch} onClose={() => setCreating(false)} onSuccess={fetchBranches} />}
+      {creating && <CreateRecordModal title="Add Branch" fields={[{name:'code',label:'Code',required:true,maxLength:60},{name:'name',label:'Name',required:true,maxLength:160},{name:'location',label:'Physical Location Address',required:true},{name:'warehouse',label:'Linked Warehouse',required:true,options:warehouses.map(w=>({value:w.id,label:w.name}))},{name:'manager',label:'Assigned Manager',required:true},{name:'phone',label:'Shop phone (printed on receipts)',maxLength:40},{name:'email',label:'Email',type:'email'},{name:'status',label:'Operational Status',required:true,options:['active','inactive']}]} defaults={{status:'active',unit:'ml',currentCost:'0',minStock:'0'}} save={branchApi.createBranch} onClose={() => setCreating(false)} onSuccess={fetchBranches} />}
       {/* Delete Branch Confirm Modal */}
       <ConfirmModal
         isOpen={!!deleteBranchItem}
