@@ -24,7 +24,7 @@ export default function DirectPOS(){
  const add=p=>{setQuote(null);setCart(rows=>rows.some(r=>r.productId===p.id)?rows.map(r=>r.productId===p.id?{...r,qty:r.qty+1}:r):[...rows,{productId:p.id,recipeRevision:p.recipeRevision,pricingToken:p.pricingToken,qty:1,name:p.name,price:p.sellingPrice,volume:p.fillVolumeMl}]);};
  const [offerId,setOfferId]=useState('auto'),[couponInput,setCouponInput]=useState(''),[couponCode,setCouponCode]=useState(''),[quoteError,setQuoteError]=useState(''),[quoteAttempt,setQuoteAttempt]=useState(0);
  const clearCoupon=()=>{setCouponInput('');setCouponCode('');setOfferId('auto');};
- const applyCoupon=()=>{if(!couponInput.trim())return;setCouponCode(couponInput.trim().toUpperCase());setOfferId('auto');};
+ const applyCoupon=()=>{if(!couponInput.trim())return;setCouponCode(couponInput.trim().toUpperCase());setOfferId('auto');setQuote(null);setQuoteAttempt(n=>n+1);};
  const total=cart.reduce((n,r)=>n+r.qty*Number(r.price),0);
  const done=i=>{setConfirmSale(null);setReceipt(i);setPayments([{method:'Cash',amount:''},{method:'UPI',amount:''}]);setCash('');setMethod('Cash');setCart([]);setQuote(null);clearDiscount();clearCoupon();setPending(null);sessionStorage.removeItem(storageKey);reload();toast.success('Sale completed',{description:i.invoiceNumber});};
  const status=async()=>{setBusy(true);try{const r=await api.get('/perfume-status/',{params:{checkoutKey:pending.checkoutKey}});if(r.data.invoice)done(r.data.invoice);else notifyError('No posted invoice found. Retry the saved original payment request below; do not create a fresh checkout.');}catch(e){notifyError(errorMessage(e));}finally{setBusy(false);}};
@@ -69,25 +69,24 @@ export default function DirectPOS(){
  const clearDiscount=()=>{setDiscountMode('amount');setDiscountValue('');};
  useEffect(()=>{if(!cart.length)clearDiscount();},[cart.length]);
  useEffect(()=>{if(posCatalogueError)toast.error(String(posCatalogueError),{id:'web-pos-catalogue'});},[posCatalogueError]);
- const [gstRate,setGstRate]=useState(18);
- const [interState,setInterState]=useState(false);
+ const gstRate=18;
+ const interState=false;
  const quotePayload=()=>({branchId,physicalBranchId,cart:cart.map(({productId,recipeRevision,pricingToken,qty})=>({productId,recipeRevision,pricingToken,qty})),discount:discountAmount,gstRate,interState,offerId:offerId==='auto'?null:offerId,couponCode:couponCode||undefined});
  const quoteKey=JSON.stringify(quotePayload());
  const confirmedQuote=!discountCheck.error&&quote?.key===quoteKey?quote:null;
  const payable=confirmedQuote?Number(confirmedQuote.total):Math.max(0,total-discountAmount);
  useEffect(()=>{
   setQuoteError('');
-  if(!usable||!cart.length||discountCheck.error){setQuote(null);return;}
+  setQuote(null);
+  if(!usable||!cart.length||discountCheck.error){return;}
   const ctrl=new AbortController();
   const timer=setTimeout(()=>api.post('/perfume-quote/',quotePayload(),{signal:ctrl.signal}).then(({data})=>{if(!ctrl.signal.aborted)setQuote({...data,key:quoteKey});}).catch(e=>{if(!ctrl.signal.aborted){setQuote(null);const detail=errorMessage(e);if(!couponCode&&offerId!=='auto'&&offerId!=='none'&&detail.includes('Selected offer is not eligible'))setOfferId('auto');else{setQuoteError(detail);toast.error(detail,{id:'web-pos-quote'});}}}),250);
   return()=>{clearTimeout(timer);ctrl.abort();};
  },[quoteKey,usable,discountCheck.error,quoteAttempt]);
 
- const taxable=payable/(1+gstRate/100);
- const includedTax=payable-taxable;
  const itemCount=cart.reduce((n,r)=>n+Number(r.qty||0),0);
  return <div className="space-y-5 pb-10 responsive-pos">
-  <style>{`@media print {body *{visibility:hidden!important} #aroma-thermal,#aroma-thermal *{visibility:visible!important} #aroma-thermal{position:absolute!important;top:0;left:0;width:30mm!important;max-width:30mm!important;padding:.6mm!important;border:0!important;box-shadow:none!important;background:white!important;color:black!important} @page{size:auto;margin:0}}`}</style>
+  <style>{`@media print {body *{visibility:hidden!important} #aroma-thermal,#aroma-thermal *{visibility:visible!important} #aroma-thermal{position:absolute!important;top:0;left:0;width:72mm!important;max-width:72mm!important;padding:0!important;border:0!important;box-shadow:none!important;background:white!important;color:black!important} @page{size:auto;margin:0}}`}</style>
   <div className="rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 px-6 py-6 text-white shadow-lg">
    <div className="flex flex-wrap items-center justify-between gap-4">
     <div><div className="text-xs uppercase tracking-[.2em] text-violet-200 font-bold">Aromartist · Retail Billing</div><h1 className="mt-1 text-2xl md:text-3xl font-black">Perfume POS</h1><Link to="/sales/settlement" className="inline-block mt-2 text-sm text-violet-100 underline">Daily Settlement / Opening Cash →</Link><p className="text-slate-300 text-sm mt-1">Blend to order · Stock-validated checkout · Quick billing</p></div>
@@ -171,20 +170,15 @@ export default function DirectPOS(){
        <div className="flex gap-2"><select aria-label="Discount type" value={discountMode} disabled={!!pending||busy||!cart.length} onChange={e=>{setDiscountMode(e.target.value);setDiscountValue('');}} className="erp-input w-28"><option value="amount">Amount ₹</option><option value="percent">Percent %</option></select><input id="manual-discount" aria-label="Manual discount value" inputMode="decimal" type="text" value={discountValue} disabled={!!pending||busy||!cart.length} onChange={e=>setDiscountValue(e.target.value)} onBlur={()=>{if(discountCheck.error)toast.error(discountCheck.error,{id:'web-pos-discount'});}} placeholder="0.00" className="erp-input flex-1 min-w-0" aria-invalid={!!discountCheck.error}/></div>
        <div className="flex justify-between text-xs text-emerald-700"><span>Manual discount {confirmedQuote?'confirmed':'entered'}</span><strong>−{money(discountAmount)}</strong></div>
        {discountCheck.error&&<p className="text-xs text-slate-600">Correct or remove discount to continue.</p>}</>:discountValue?<button type="button" className="erp-secondary" onClick={clearDiscount}>Remove unauthorized discount</button>:null}
-       <div className="border-t border-slate-100 pt-3 flex justify-between items-center gap-3"><label className="text-xs font-bold text-slate-700" htmlFor="perfume-gst">GST rate (inclusive preview)</label><select id="perfume-gst" className="erp-input w-28" value={gstRate} disabled={!!pending||busy} onChange={e=>setGstRate(Number(e.target.value))}>{[0,5,12,18,28].map(rate=><option key={rate} value={rate}>{rate}%</option>)}</select></div>
-       <label className="flex gap-2 items-center text-xs text-slate-600"><input type="checkbox" checked={interState} disabled={!!pending||busy} onChange={e=>setInterState(e.target.checked)}/>Inter-state (IGST)</label>
-       <div className="flex justify-between text-xs text-slate-600"><span>Taxable value (estimate)</span><span>{money(taxable)}</span></div>
-       {interState?<div className="flex justify-between text-xs text-slate-600"><span>IGST included (estimate)</span><span>{money(includedTax)}</span></div>:<><div className="flex justify-between text-xs text-slate-600"><span>CGST included (estimate)</span><span>{money(includedTax/2)}</span></div><div className="flex justify-between text-xs text-slate-600"><span>SGST included (estimate)</span><span>{money(includedTax-includedTax/2)}</span></div></>}
-       <p className="text-[11px] text-amber-700">Final GST and promotions are calculated by the server before confirmation.</p>
      </div>
      {cart.length>0&&<div className="space-y-3 border border-slate-200 rounded-xl p-3 bg-white">
        <label className="block text-sm font-semibold text-slate-700">Promo code</label><div className="flex flex-wrap gap-2"><input aria-label="Promo code" className="erp-input flex-1 min-w-[130px]" placeholder="Enter coupon code" value={couponInput} onChange={e=>setCouponInput(e.target.value)} disabled={busy||!!pending}/><button type="button" className="erp-primary" disabled={busy||!!pending||!couponInput.trim()} onClick={applyCoupon}>Apply</button>{couponCode&&<button type="button" className="erp-secondary" disabled={busy||!!pending} onClick={clearCoupon}>Remove</button>}</div>
        {confirmedQuote?.offer&&<div className="rounded-lg bg-emerald-50 text-emerald-800 p-3"><strong>{confirmedQuote.couponApplied?'Coupon applied':'Eligible offer applied'}</strong><p>{confirmedQuote.offer.name} · Save {money(confirmedQuote.offer.discount)}</p>{confirmedQuote.offer.rewardAllocations?.map(row=><p key={row.key} className="text-xs mt-1">{cart.find(item=>String(item.productId)===String(row.key))?.name||"Eligible item"}: −{money(row.discount)}</p>)}</div>}
-       {!confirmedQuote?.offer&&!couponCode&&confirmedQuote?.eligibleOffers?.length>0&&<div className="space-y-2"><strong>Eligible offers</strong>{confirmedQuote.eligibleOffers.map(o=><button key={o.id} type="button" className="erp-secondary w-full text-left" disabled={busy||!!pending} onClick={()=>setOfferId(o.id)}>{o.name} · Save {money(o.discount)}</button>)}</div>}
+       {!couponCode&&confirmedQuote?.eligibleOffers?.some(o=>String(o.id)!==String(confirmedQuote.offer?.id))&&<div className="space-y-2"><strong>Eligible offers</strong>{confirmedQuote.eligibleOffers.filter(o=>String(o.id)!==String(confirmedQuote.offer?.id)).map(o=><button key={o.id} type="button" className="erp-secondary w-full text-left" disabled={busy||!!pending} onClick={()=>setOfferId(o.id)}>Apply {o.name} · Save {money(o.discount)}</button>)}</div>}
        {quoteError||discountCheck.error?<p className="text-xs text-slate-600">Total not verified. Review discount, coupon or cart and retry.</p>:!confirmedQuote?<p className="text-xs text-slate-500">Checking final cart total…</p>:null}{quoteError&&!discountCheck.error&&<button type="button" className="erp-secondary" disabled={busy||!!pending} onClick={()=>setQuoteAttempt(n=>n+1)}>Retry total</button>}
      </div>}
-     <div className="border-t border-dashed border-slate-300 pt-4 space-y-2"><div className="flex justify-between text-sm text-slate-600"><span>Subtotal</span><span>{money(total)}</span></div>{confirmedQuote&&Number(confirmedQuote.manualDiscount??discountAmount)>0&&<div className="flex justify-between text-sm text-emerald-700"><span>Manual discount</span><span>−{money(confirmedQuote.manualDiscount??discountAmount)}</span></div>}{confirmedQuote&&Number(confirmedQuote.promotionDiscount)>0&&<div className="flex justify-between text-sm text-emerald-700"><span>Offer / coupon</span><span>−{money(confirmedQuote.promotionDiscount)}</span></div>}<p className="text-[11px] text-amber-700">Final discounts and GST are confirmed by the server.</p><div className="flex items-center justify-between pt-2"><strong className="text-base">Total payable</strong><strong className="text-2xl text-violet-800">{money(payable)}</strong></div>{method==='Cash'&&<p className="text-xs text-emerald-700">Estimated change: {money(Math.max(0,Number(cash||payable)-payable))}</p>}</div>
-     <button className="w-full rounded-xl bg-violet-700 hover:bg-violet-800 py-3.5 text-white font-extrabold text-sm shadow-sm disabled:opacity-40" disabled={!!pending||busy||!usable||!cart.length||cart.some(r=>!Number.isInteger(r.qty)||r.qty<1)} onClick={pay}>{busy?'Processing…':'Validate Stock & Complete Sale →'}</button>
+     <div className="border-t border-dashed border-slate-300 pt-4 space-y-2"><div className="flex justify-between text-sm text-slate-600"><span>Subtotal</span><span>{money(total)}</span></div>{confirmedQuote&&Number(confirmedQuote.manualDiscount??discountAmount)>0&&<div className="flex justify-between text-sm text-emerald-700"><span>Manual discount</span><span>−{money(confirmedQuote.manualDiscount??discountAmount)}</span></div>}{confirmedQuote&&Number(confirmedQuote.promotionDiscount)>0&&<div className="flex justify-between text-sm text-emerald-700"><span>Offer / coupon</span><span>−{money(confirmedQuote.promotionDiscount)}</span></div>}<p className="text-[11px] text-amber-700">Final discounts are confirmed by the server.</p><div className="flex items-center justify-between pt-2"><strong className="text-base">Total payable</strong><strong className="text-2xl text-violet-800">{money(payable)}</strong></div>{method==='Cash'&&<p className="text-xs text-emerald-700">Estimated change: {money(Math.max(0,Number(cash||payable)-payable))}</p>}</div>
+     <button className="w-full rounded-xl bg-violet-700 hover:bg-violet-800 py-3.5 text-white font-extrabold text-sm shadow-sm disabled:opacity-40" disabled={!!pending||busy||!confirmedQuote||!usable||!cart.length||cart.some(r=>!Number.isInteger(r.qty)||r.qty<1)} onClick={pay}>{busy?'Processing…':'Validate Stock & Complete Sale →'}</button>
      {confirmedQuote&&<div className="rounded-xl bg-white p-3 text-xs border border-slate-200"><h3 className="font-bold mb-2">Ingredient & packaging requirements</h3>{(quote.ingredients||[]).map(r=><p key={r.materialId}>{r.name}: {r.required} {r.unit} required / {r.available} available</p>)}</div>}
     </div>
    </section>
@@ -200,7 +194,6 @@ export default function DirectPOS(){
     <div className="flex justify-between"><span className="text-slate-500">Payment method</span><strong>{confirmSale.payload.paymentMethod}</strong></div>{confirmSale.payload.payments?.map(p=><div key={p.method}>{p.method}: {money(p.amount)}</div>)}
     <div className="border-t border-slate-200 pt-3 flex justify-between"><span className="text-slate-500">Subtotal</span><strong>{money(total)}</strong></div>
     <div className="flex justify-between"><span className="text-slate-500">Discount</span><strong className="text-emerald-700">−{money(confirmSale.quote.discount ?? confirmSale.payload.discount)}</strong></div>
-    <div className="flex justify-between"><span className="text-slate-500">GST (invoice-recorded)</span><strong>{money(confirmSale.quote.taxTotal||0)}</strong></div>
     <div className="rounded-xl bg-cyan-50 px-4 py-3 flex items-center justify-between"><span className="font-semibold text-slate-800">Amount to collect</span><strong className="text-xl text-slate-950">{money(confirmSale.quote.total)}</strong></div>
     <p className="text-xs text-slate-500">The server has verified prices, stock and any applied coupon or promotion.</p>
    </div>

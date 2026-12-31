@@ -1,21 +1,22 @@
 /* A physical roll size/cutter is selected in the system printer driver.
-   Compact receipt content is 30mm; standard A4 invoices are unchanged. */
+   3-inch receipt uses a typical 72 mm printable area; standard A4 invoices are unchanged. */
 @media print {
   .thermal-receipt {
     box-sizing:border-box!important;
-    width:30mm!important;
-    max-width:30mm!important;
+    width:72mm!important;
+    max-width:72mm!important;
     margin:0!important;
-    padding:.6mm!important;
+    padding:0!important;
     font-family:'Courier New',monospace!important;
-    font-size:9px!important;
+    font-size:11px!important;
     line-height:1.25!important;
     overflow-wrap:anywhere!important;
   }
-  .thermal-receipt h1 {font-size:11px!important;line-height:1.15!important}
+  .thermal-receipt h1 {font-size:16px!important;line-height:1.15!important}
   .thermal-receipt p,.thermal-receipt span,.thermal-receipt div {font-size:inherit!important;line-height:inherit!important}
   .thermal-receipt .receipt-total-row {display:flex!important;flex-wrap:wrap!important;gap:1px!important;justify-content:space-between!important}
   .thermal-receipt .receipt-total-row span:last-child {margin-left:auto!important;text-align:right!important}
-  .thermal-receipt .thermal-item {break-inside:avoid;page-break-inside:avoid;padding:3px 0!important}
+  .thermal-receipt .receipt-items tr {break-inside:avoid;page-break-inside:avoid}
+  .thermal-receipt .receipt-items th,.thermal-receipt .receipt-items td {padding:4px 1px!important;overflow-wrap:anywhere;vertical-align:top}
   .thermal-receipt .py-3,.thermal-receipt .py-2,.thermal-receipt .pt-3,.thermal-receipt .pb-3 {padding-top:3px!important;padding-bottom:3px!important}
 }

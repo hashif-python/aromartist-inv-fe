@@ -21,10 +21,10 @@ export const InvoiceDetailModal = ({ isOpen, invoice, onClose, thermal = false }
             position: absolute !important;
             left: 0 !important;
             top: 0 !important;
-            width: ${thermal ? '30mm' : '100%'} !important;
-            max-width: ${thermal ? '30mm' : 'none'} !important;
+            width: ${thermal ? '72mm' : '100%'} !important;
+            max-width: ${thermal ? '72mm' : 'none'} !important;
             margin: 0 !important;
-            padding: ${thermal ? '.6mm' : '20px'} !important;
+            padding: ${thermal ? '0' : '20px'} !important;
             box-shadow: none !important;
             border: none !important;
             background: white !important;
