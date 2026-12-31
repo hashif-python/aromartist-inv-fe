@@ -1,4 +1,5 @@
 import React from 'react';
+import './InvoiceReceipt.css';
 
 const currency = value => Number.isFinite(Number(value)) ? Number(value).toFixed(2) : '—';
 const recordedDate = invoice => invoice.receiptDate || (/^\d{4}-\d{2}-\d{2}/.test(invoice.date||'') ? invoice.date.slice(0,10).split('-').reverse().join('-') : '—');
@@ -16,7 +17,7 @@ export function InvoiceReceipt({invoice,thermal=false,id='printable-invoice-area
   const split=invoice.paymentMethod==='Split';
   const items=invoice.items||[];
   const info=(label,value)=> <div className="receipt-total-row flex justify-between gap-3"><span>{label}</span><span className="tabular-nums text-right">{value}</span></div>;
-  return <div id={id} className={`bg-white text-black mx-auto ${thermal?'font-mono text-[11px] max-w-[320px] p-3':'font-sans text-sm p-6'}`} style={{overflowWrap:'anywhere'}}>
+  return <div id={id} className={`bg-white text-black mx-auto ${thermal?'thermal-receipt font-mono text-[11px] max-w-[320px] p-3':'font-sans text-sm p-6'}`} style={{overflowWrap:'anywhere'}}>
     <div className="text-center pb-3 border-b border-dashed border-gray-400">
       <h1 className={`font-bold ${thermal?'text-lg':'text-2xl'}`}>{invoice.receiptBusinessName||'Aromartist Perfume'}</h1>
       {invoice.branchAddress&&<p>{invoice.branchAddress}</p>}
@@ -34,6 +35,12 @@ export function InvoiceReceipt({invoice,thermal=false,id='printable-invoice-area
       <p><strong>Order Type:</strong> {invoice.orderType||'Sale'}</p>
       {invoice.salesperson&&<p><strong>Cashier:</strong> {invoice.salesperson}</p>}
     </div>
+    {thermal?<section className="thermal-items" aria-label="Receipt items"><strong>ITEM</strong>
+      {items.map((item,index)=><div key={item.id||index} className="thermal-item border-b border-dashed border-gray-300 py-2">
+        <strong>{item.productName}</strong>{item.sku&&<div>{item.sku}</div>}
+        {info('QTY',item.qty)}{info('RATE',currency(item.rate))}{info('AMOUNT',currency(item.total))}
+        {Number(item.discount)>0&&info('Item discount',currency(item.discount))}
+      </div>)}</section>:<>
     <table className="w-full border-collapse my-2 tabular-nums" style={{tableLayout:'fixed',fontSize:thermal?'10px':'12px'}}>
       <colgroup><col style={{width:thermal?'40%':'44%'}}/><col style={{width:'12%'}}/><col style={{width:thermal?'24%':'22%'}}/><col style={{width:'24%'}}/></colgroup>
       <thead><tr className="border-y border-dashed border-gray-400">
@@ -44,6 +51,7 @@ export function InvoiceReceipt({invoice,thermal=false,id='printable-invoice-area
         <td className="py-2 text-right">{item.qty}</td><td className="py-2 text-right">{currency(item.rate)}</td><td className="py-2 text-right">{currency(item.total)}</td>
       </tr>)}</tbody>
     </table>
+    </>}
     <div className="space-y-1 py-2">
       {info('Sub Total',currency(subtotal))}
       {info('(-) Discount',currency(discount))}

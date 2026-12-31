@@ -21,10 +21,10 @@ export const InvoiceDetailModal = ({ isOpen, invoice, onClose, thermal = false }
             position: absolute !important;
             left: 0 !important;
             top: 0 !important;
-            width: ${thermal ? '72mm' : '100%'} !important;
-            max-width: ${thermal ? '72mm' : 'none'} !important;
+            width: ${thermal ? '30mm' : '100%'} !important;
+            max-width: ${thermal ? '30mm' : 'none'} !important;
             margin: 0 !important;
-            padding: ${thermal ? '2mm' : '20px'} !important;
+            padding: ${thermal ? '.6mm' : '20px'} !important;
             box-shadow: none !important;
             border: none !important;
             background: white !important;
@@ -33,7 +33,7 @@ export const InvoiceDetailModal = ({ isOpen, invoice, onClose, thermal = false }
           .no-print {
             display: none !important;
           }
-          @page { size: ${thermal ? '80mm auto' : 'auto'}; margin: ${thermal ? '3mm' : '8mm'}; }
+          @page { size: ${thermal ? 'auto' : 'auto'}; margin: ${thermal ? '0' : '8mm'}; }
         }
       `}</style>
 
