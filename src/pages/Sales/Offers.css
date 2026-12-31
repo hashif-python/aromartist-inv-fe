@@ -36,3 +36,47 @@ select.offers-product-select { width: 100%; max-width: 100%; min-height: 130px; 
 .offers-list-item p { margin: 6px 0 0; color: #64748b; font-size: 13px; }
 @media (max-width: 900px) { .offers-form-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
 @media (max-width: 600px) { .offers-page { padding: 18px 12px 40px; } .offers-panel { padding: 18px 14px; border-radius: 12px; } .offers-form-grid { grid-template-columns: minmax(0,1fr); gap: 16px; } .offers-product-heading { align-items: flex-start; } .offers-actions { flex-wrap: wrap; } .offers-actions .offers-button { flex: 1; } .offers-list-item { align-items: flex-start; } }
+
+/* Aligned form and responsive coupon/product controls. */
+.offers-form { display: block; }
+.offer-label { line-height: 18px; }
+.offer-field { gap: 7px; }
+.offer-field .offers-help { margin: 0; line-height: 18px; font-weight: 400; }
+.offer-code-row { display: flex; gap: 8px; align-items: stretch; min-width: 0; }
+.offer-code-row input { flex: 1; }
+.offer-code-row button { height: 44px; flex: 0 0 auto; padding-inline: 10px; font-size: 12px; white-space: nowrap; }
+.offer-rule, .offer-check-control { height: 44px; display: flex; align-items: center; gap: 9px; padding: 0 12px; border-radius: 9px; border: 1px solid #d7e4db; background: #f3f8f4; color: #235b3d; font-size: 13px; }
+.offer-rule-dot { height: 8px; width: 8px; flex-shrink: 0; border-radius: 50%; background: #278653; }
+.offer-check-control { background: #fff; border-color: #cbd5e1; color: #334155; font-weight: 500; }
+.offer-quantity-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; }
+input.offer-control[readonly], select.offer-control:disabled { background: #f4f6f8; color: #64748b; }
+.offers-product-toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+.offers-product-toolbar input { flex: 1; }
+.offers-product-toolbar button { flex-shrink: 0; white-space: nowrap; }
+.offers-product-checklist { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; max-height: 260px; overflow-y: auto; padding: 8px; border: 1px solid #cbd5e1; border-radius: 10px; }
+.offer-product-option { min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 7px; border: 1px solid transparent; color: #334155; font-size: 13px; cursor: pointer; overflow-wrap: anywhere; }
+.offer-product-option:hover { background: #f5f7fb; }
+.offer-product-option.selected { background: #edf2f8; border-color: #d7e1ee; color: #172b4d; }
+.offer-product-option input, .offer-check-control input { accent-color: #172b4d; flex: 0 0 auto; width: 16px; height: 16px; }
+.offers-empty { grid-column: 1/-1; color: #64748b; margin: 8px; font-size: 13px; }
+.offers-toolbar, .offers-item-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.offers-toolbar input { flex: 1 1 200px; }
+.offers-toolbar select { flex: 0 1 170px; }
+.offers-toolbar button, .offers-item-actions button { white-space: nowrap; }
+.offers-item-actions { justify-content: flex-end; flex-shrink: 0; }
+@media (max-width: 1050px) {
+  .offers-form-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .offer-quantity-grid { grid-column: 1 / -1; }
+}
+@media (max-width: 600px) {
+  .offers-form-grid, .offers-product-checklist { grid-template-columns: minmax(0,1fr); }
+  .offer-code-row { flex-wrap: wrap; }
+  .offer-code-row input { flex-basis: 100%; }
+  .offers-product-toolbar { flex-wrap: wrap; }
+  .offers-product-toolbar input { flex-basis: 100%; }
+  .offers-list-item { flex-direction: column; align-items: stretch; }
+  .offers-item-actions { justify-content: flex-start; }
+}
+
+.offers-validity-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+@media (max-width: 600px) { .offers-validity-grid { grid-template-columns: minmax(0,1fr); } }

@@ -5,14 +5,10 @@ import { toast } from "sonner";
 export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api/v1"
 ).replace(/\/$/, "");
-let accessToken = null;
-export const setAccessToken = (token) => {
-  accessToken = token;
-};
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
   withCredentials: true,
-  headers: { "Content-Type": "application/json" },
+  headers: { "Content-Type": "application/json", "X-Perfumosol-Client": "web" },
 });
 let refreshPromise = null;
 export const refreshSession = () => {
@@ -21,19 +17,15 @@ export const refreshSession = () => {
       .post(
         `${API_BASE_URL}/auth/token/refresh/`,
         {},
-        { withCredentials: true },
+        { withCredentials: true, headers: { "X-Perfumosol-Client": "web" } },
       )
-      .then(({ data }) => {
-        setAccessToken(data.access);
-        return data.access;
-      })
+      .then(({ data }) => data)
       .finally(() => {
         refreshPromise = null;
       });
   return refreshPromise;
 };
 apiClient.interceptors.request.use((config) => {
-  if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`;
   // Wrap the actual adapter, so success, errors and cancellations all settle.
   // Preserve the initiating route when an authentication retry is dispatched.
   if (config.method === "get" && !config.url?.includes("/auth/") && !config._navigationWrapped) {
@@ -113,14 +105,13 @@ apiClient.interceptors.response.use(
       error.response?.status === 401 &&
       original &&
       !original._retry &&
-      !/^\/auth\/(login|token\/refresh|password\/reset)/.test(original.url)
+      !/^\/auth\/(login|logout|token\/refresh|password\/reset)/.test(original.url)
     ) {
       original._retry = true;
       try {
-        original.headers.Authorization = `Bearer ${await refreshSession()}`;
+        await refreshSession();
         return apiClient(original);
       } catch {
-        setAccessToken(null);
         window.dispatchEvent(new Event("auth:unauthorized"));
       }
     }

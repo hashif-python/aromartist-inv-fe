@@ -38,35 +38,13 @@ export default function DirectPOS(){
 
  useEffect(()=>{api.get('/perfume-workspace/').then(r=>{setWorkspace(r.data);if(!branchId&&r.data.branches.length)setBranch(r.data.branches[0].id);}).catch(e=>setError(errorMessage(e)));api.get('/customers/').then(r=>setCustomers(r.data)).catch(()=>{});const saved=sessionStorage.getItem(storageKey);if(saved){try{setPending(JSON.parse(saved));}catch{sessionStorage.removeItem(storageKey);}}},[]);
  useEffect(()=>{setProducts([]);setQuote(null);reload();},[branchId,physicalBranchId,workspace.branches.length]);
- const changeBranch=(value)=>{if(cart.length&&!window.confirm('Clear the current cart and switch branch?'))return;setCart([]);setBranch(value);setPhysical('');};
+ const changeBranch=(value)=>{if(cart.length&&!window.confirm('Clear the current cart and switch branch?'))return;setCart([]);clearCoupon();setBranch(value);setPhysical('');};
  const add=p=>{setQuote(null);setCart(rows=>rows.some(r=>r.productId===p.id)?rows.map(r=>r.productId===p.id?{...r,qty:r.qty+1}:r):[...rows,{productId:p.id,recipeRevision:p.recipeRevision,pricingToken:p.pricingToken,qty:1,name:p.name,price:p.sellingPrice,volume:p.fillVolumeMl}]);};
- const [offers,setOffers]=useState([]);
- const [offersLoading,setOffersLoading]=useState(true);
- const [offersError,setOffersError]=useState('');
- useEffect(()=>{
-  let active=true;
-  setOffersLoading(true);
-  api.get('/offers/').then(({data})=>{
-   if(!active)return;
-   setOffers(Array.isArray(data)?data:Array.isArray(data?.results)?data.results:[]);
-   setOffersError('');
-  }).catch(e=>{if(active){setOffers([]);setOffersError(errorMessage(e));}})
-   .finally(()=>{if(active)setOffersLoading(false);});
-  return ()=>{active=false;};
- },[]);
- const offerBranch=branch?.isVirtual?physicalBranchId:branchId;
- const activeOffers=offers.filter(o=>{
-  if(o.status!=='active')return false;
-  const now=Date.now();
-  if(o.starts_at&&new Date(o.starts_at).getTime()>now)return false;
-  if(o.ends_at&&new Date(o.ends_at).getTime()<now)return false;
-  const branches=(o.branches||[]).map(b=>String(typeof b==='object'?b.id:b));
-  return !branches.length||(offerBranch&&branches.includes(String(offerBranch)));
- });
- const productOffers=id=>activeOffers.filter(o=>(o.products||[]).some(p=>String(typeof p==='object'?p.id:p)===String(id)));
- const offerLabel=o=>o.offer_type==='BUY_X_GET_Y'?`Buy ${o.buy_quantity} Get ${o.get_quantity}`:o.offer_type==='PERCENTAGE_DISCOUNT'?`${o.discount_percentage}% OFF`:o.offer_type==='FIXED_DISCOUNT'?`${money(o.discount_amount)} OFF`:o.name;
+ const [offerId,setOfferId]=useState('auto'),[couponInput,setCouponInput]=useState(''),[couponCode,setCouponCode]=useState(''),[quoteError,setQuoteError]=useState('');
+ const clearCoupon=()=>{setCouponInput('');setCouponCode('');setOfferId('auto');};
+ const applyCoupon=()=>{if(!couponInput.trim())return;setCouponCode(couponInput.trim().toUpperCase());setOfferId('auto');};
  const total=cart.reduce((n,r)=>n+r.qty*Number(r.price),0);
- const done=i=>{setConfirmSale(null);setReceipt(i);setPayments([{method:'Cash',amount:''},{method:'UPI',amount:''}]);setCash('');setMethod('Cash');setCart([]);setQuote(null);setPending(null);sessionStorage.removeItem(storageKey);reload();};
+ const done=i=>{setConfirmSale(null);setReceipt(i);setPayments([{method:'Cash',amount:''},{method:'UPI',amount:''}]);setCash('');setMethod('Cash');setCart([]);setQuote(null);clearCoupon();setPending(null);sessionStorage.removeItem(storageKey);reload();};
  const status=async()=>{setBusy(true);try{const r=await api.get('/perfume-status/',{params:{checkoutKey:pending.checkoutKey}});if(r.data.invoice)done(r.data.invoice);else setError('No posted invoice found. Retry the saved original payment request below; do not create a fresh checkout.');}catch(e){setError(errorMessage(e));}finally{setBusy(false);}};
  const post=async(payload)=>{const r=await api.post('/sales/pos/checkout/',payload);done(r.data.invoice);};
  const pay=async()=>{
@@ -74,9 +52,11 @@ export default function DirectPOS(){
   lock.current=true;setBusy(true);setError('');
   try{
    if(pending){const state=await api.get('/perfume-status/',{params:{checkoutKey:pending.checkoutKey}});if(state.data.invoice)return done(state.data.invoice);return await post(pending);}
-   const payload={branchId,physicalBranchId,cart:cart.map(({productId,recipeRevision,pricingToken,qty})=>({productId,recipeRevision,pricingToken,qty})),customerId,paymentMethod:method,...(method==='Split'?{payments}:{}),gstRate,interState,discount:Number(discountAmount.toFixed(2)),checkoutKey:crypto.randomUUID(),tendered:Number(cash||payable)};
+   if(!confirmedQuote)throw Error(quoteError||'Wait for the verified cart total.');
+   const payload={...quotePayload(),customerId,paymentMethod:method,...(method==='Split'?{payments}:{}),gstRate,interState,discount:Number(discountAmount.toFixed(2)),checkoutKey:crypto.randomUUID(),tendered:Number(cash||payable)};
    const r=await api.post('/perfume-quote/',payload);
-   setQuote(r.data);
+   if(Math.abs(Number(r.data.total)-Number(confirmedQuote.total))>0.01||String(r.data.offer?.id||'')!==String(confirmedQuote.offer?.id||'')){setQuote({...r.data,key:quoteKey});throw Error('Prices or offers changed. Review the new total before collecting payment.');}
+   setQuote({...r.data,key:quoteKey});
    payload.expectedTotal=Number(r.data.total);
    if(method==='Split'&&(payments.length<2||new Set(payments.map(p=>p.method)).size!==payments.length||payments.some(p=>!/^\d+(\.\d{1,2})?$/.test(p.amount)||Number(p.amount)<=0)||splitTotal!==Math.round(Number(r.data.total)*100)))throw Error('Enter distinct payment methods and amounts matching the final total.');
    if(method==='Cash'&&Number(cash||payable)<Number(r.data.total))throw Error('Cash received is below the total.');
@@ -103,9 +83,20 @@ export default function DirectPOS(){
  const [discountMode,setDiscountMode]=useState('amount');
  const [discountValue,setDiscountValue]=useState('');
  const discountAmount=Math.min(total,discountMode==='percent'?total*Math.min(100,Math.max(0,Number(discountValue)||0))/100:Math.max(0,Number(discountValue)||0));
- const payable=Math.max(0,total-discountAmount);
  const [gstRate,setGstRate]=useState(18);
  const [interState,setInterState]=useState(false);
+ const quotePayload=()=>({branchId,physicalBranchId,cart:cart.map(({productId,recipeRevision,pricingToken,qty})=>({productId,recipeRevision,pricingToken,qty})),discount:Number(discountAmount.toFixed(2)),gstRate,interState,offerId:offerId==='auto'?null:offerId,couponCode:couponCode||undefined});
+ const quoteKey=JSON.stringify(quotePayload());
+ const confirmedQuote=quote?.key===quoteKey?quote:null;
+ const payable=confirmedQuote?Number(confirmedQuote.total):Math.max(0,total-discountAmount);
+ useEffect(()=>{
+  setQuoteError('');
+  if(!usable||!cart.length){setQuote(null);return;}
+  const ctrl=new AbortController();
+  const timer=setTimeout(()=>api.post('/perfume-quote/',quotePayload(),{signal:ctrl.signal}).then(({data})=>{if(!ctrl.signal.aborted)setQuote({...data,key:quoteKey});}).catch(e=>{if(!ctrl.signal.aborted){setQuote(null);const detail=errorMessage(e);if(!couponCode&&offerId!=='auto'&&offerId!=='none'&&detail.includes('Selected offer is not eligible'))setOfferId('auto');else setQuoteError(detail);}}),250);
+  return()=>{clearTimeout(timer);ctrl.abort();};
+ },[quoteKey,usable]);
+
  const taxable=payable/(1+gstRate/100);
  const includedTax=payable-taxable;
  const itemCount=cart.reduce((n,r)=>n+Number(r.qty||0),0);
@@ -122,15 +113,9 @@ export default function DirectPOS(){
   <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm flex flex-wrap items-end gap-4">
    {!singleLocationMode&&<label className="flex-1 min-w-[200px] text-xs font-semibold text-slate-600">Selling branch<select className="erp-input mt-1" disabled={!!pending||busy} value={branchId} onChange={e=>changeBranch(e.target.value)}><option value="">Select branch</option>{workspace.branches.map(b=><option key={b.id} value={b.id}>{b.name}{b.isVirtual?' (virtual)':''}</option>)}</select></label>}
    {branch?.isVirtual&&<label className="flex-1 min-w-[200px] text-xs font-semibold text-slate-600">Physical selling branch<select className="erp-input mt-1" disabled={!!pending||busy} value={physicalBranchId} onChange={e=>{setCart([]);setPhysical(e.target.value);}}><option value="">Select physical branch</option>{physical.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
-   <button className="rounded-xl bg-violet-700 hover:bg-violet-800 px-5 py-3 text-white font-bold text-sm disabled:opacity-50 shadow-sm" type="button" disabled={!usable||!!pending||busy} onClick={()=>setCreating(true)}>+ Create Product / Custom Perfume</button>
+   <button className="erp-secondary" type="button" disabled={!usable||!!pending||busy} onClick={()=>setCreating({mode:'mix'})}>Mix Fragrance</button>
   </div>
-  <section className="rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-white p-5 shadow-sm" aria-label="Available offers">
-   <div className="flex flex-wrap items-center justify-between gap-3 mb-3"><div><h2 className="text-lg font-extrabold text-slate-900">Offers &amp; Promotions</h2><p className="text-xs text-slate-600">Current offers for this selling branch. Eligible perfumes show an offer badge below.</p></div><span className="rounded-full bg-amber-100 text-amber-900 px-3 py-1 text-xs font-bold">{activeOffers.length} available</span></div>
-   {offersLoading?<p className="text-sm text-slate-500">Loading offers…</p>:offersError?<p role="alert" className="text-sm text-rose-700">Could not load offers: {offersError}</p>:activeOffers.length===0?<p className="text-sm text-slate-500">No active offers available for this branch.</p>:
-   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{activeOffers.map(o=><div key={o.id} className="rounded-xl border border-amber-200 bg-white p-4 shadow-sm"><span className="inline-flex rounded-lg bg-amber-100 px-2 py-1 text-xs font-black text-amber-900">{offerLabel(o)}</span><h3 className="mt-2 font-bold text-slate-900">{o.name}</h3>{o.description&&<p className="mt-1 text-xs text-slate-600">{o.description}</p>}<p className="mt-2 text-xs text-slate-500">{(o.products||[]).length} eligible products{o.ends_at?` · Ends ${new Date(o.ends_at).toLocaleDateString()}`:''}</p></div>)}</div>}
-   <p className="mt-3 text-xs text-amber-900">Promotions are displayed for discovery. Eligible automatic promotions are applied in the server quote and checkout.</p>
-  </section>
-  {creating&&<RecipeEditor key={creating?.id||'new'} initialValues={typeof creating==='object'?{...creating,id:undefined,name:`${creating.name} custom`}:undefined} branchId={branchId} physicalBranchId={physicalBranchId} onCancel={()=>setCreating(false)} onSaved={p=>{setCreating(false);setProducts(rows=>[p,...rows.filter(x=>x.id!==p.id)]);add(p);}}/>}
+  {creating&&<RecipeEditor mixOnly key={creating.mode+':'+(creating.product?.id||'new')} initialMode={creating.mode} initialValues={creating.product?{recipe:creating.product.recipe,bottleSizeId:creating.product.bottleSizeId,fragranceType:creating.product.fragranceType,fillVolumeMl:creating.product.fillVolumeMl,pricingMode:'auto',formulaNo:'',status:'active'}:undefined} branchId={branchId} physicalBranchId={physicalBranchId} onCancel={()=>setCreating(false)} onSaved={p=>{setCreating(false);setProducts(rows=>[p,...rows.filter(x=>x.id!==p.id)]);add(p);}}/>}
   <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
    <section className="xl:col-span-7 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
     <div className="p-5 border-b border-slate-100"><div className="flex items-center justify-between mb-4"><div><h2 className="text-lg font-extrabold text-slate-900">Product catalogue</h2><p className="text-xs text-slate-500">Choose a perfume to add to the current bill</p></div><span className="rounded-full bg-violet-50 px-3 py-1 text-xs font-bold text-violet-700">{visibleProducts.length} products</span></div><input aria-label="Search products" className="erp-input w-full" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search perfume name or product code…"/></div>
@@ -171,15 +156,14 @@ export default function DirectPOS(){
   </div>
 )}
 {posCatalogueError&&!posCatalogueLoading&&<div role="alert" className="col-span-full p-4 text-red-700">{posCatalogueError} <button className="erp-secondary" onClick={reload}>Retry</button></div>}
-     {!posCatalogueLoading&&!posCatalogueError&&visibleProducts.length===0&&<p className="col-span-full py-16 text-center text-sm text-slate-500">No perfumes found. Create a custom perfume to begin.</p>}
+     {!posCatalogueLoading&&!posCatalogueError&&visibleProducts.length===0&&<p className="col-span-full py-16 text-center text-sm text-slate-500">No perfumes found. Mix fragrances to begin.</p>}
      {!posCatalogueLoading&&!posCatalogueError&&visibleProducts.length>24&&<div className="col-span-full flex items-center justify-between gap-2"><button className="erp-secondary" disabled={posPage<=1} onClick={()=>setPosPage(p=>p-1)}>Previous</button><span>Page {posPage} / {Math.ceil(visibleProducts.length/24)}</span><button className="erp-secondary" disabled={posPage*24>=visibleProducts.length} onClick={()=>setPosPage(p=>p+1)}>Next</button></div>}
      {!posCatalogueLoading&&!posCatalogueError&&visibleProducts.slice((posPage-1)*24,posPage*24).map(p=><article className="rounded-2xl border border-slate-200 p-4 bg-white hover:border-violet-300 hover:shadow-md transition-all flex flex-col gap-3" key={p.id}>
       <div className="flex justify-between gap-2"><div className="w-11 h-11 rounded-xl bg-violet-50 flex items-center justify-center text-xl">✦</div><span className={`self-start text-[11px] font-bold px-2 py-1 rounded-full ${p.available>0?'bg-emerald-50 text-emerald-700':'bg-rose-50 text-rose-700'}`}>{p.available} available</span></div>
       <div><h3 className="font-extrabold text-slate-900 text-base">{p.name}</h3><p className="text-xs text-slate-500 mt-1">{p.fillVolumeMl} ml · {p.pricing?.typeName||'Perfume'}</p><p className="text-xl font-black text-violet-800 mt-2">{money(p.sellingPrice)}</p></div>
-      {productOffers(p.id).length>0&&<div className="flex flex-wrap gap-1">{productOffers(p.id).map(o=><span key={o.id} title={o.name} className="rounded-full bg-amber-100 px-2 py-1 text-[11px] font-bold text-amber-900">{offerLabel(o)}</span>)}</div>}
       {p.pricingError&&<p role="alert" className="text-xs text-red-600">{p.pricingError}</p>}
       <p className="text-xs text-slate-500 line-clamp-2">{(p.recipe||[]).map(r=>`${r.name} ${r.percentage}%`).join(' + ')}</p>
-      <div className="grid grid-cols-2 gap-2 mt-auto"><button className="rounded-xl bg-violet-700 text-white text-xs font-bold py-2.5 disabled:opacity-40 hover:bg-violet-800" disabled={!!pending||busy||p.available<1} onClick={()=>add(p)}>+ Add to bill</button><button className="rounded-xl border border-violet-200 bg-violet-50 text-violet-800 text-xs font-bold py-2.5 disabled:opacity-40" disabled={!!pending||busy} onClick={()=>setCreating(p)}>Customize</button></div>
+      <div className="grid grid-cols-2 gap-2 mt-auto"><button className="rounded-xl bg-violet-700 text-white text-xs font-bold py-2.5 disabled:opacity-40 hover:bg-violet-800" disabled={!!pending||busy||p.available<1} onClick={()=>add(p)}>+ Add to bill</button><button className="rounded-xl border border-violet-200 bg-violet-50 text-violet-800 text-xs font-bold py-2.5 disabled:opacity-40" disabled={!!pending||busy} onClick={()=>setCreating({mode:'mix',product:p})}>Mix Fragrance</button></div>
      </article>)}
     </div>
    </section>
@@ -207,9 +191,15 @@ export default function DirectPOS(){
        {interState?<div className="flex justify-between text-xs text-slate-600"><span>IGST included (estimate)</span><span>{money(includedTax)}</span></div>:<><div className="flex justify-between text-xs text-slate-600"><span>CGST included (estimate)</span><span>{money(includedTax/2)}</span></div><div className="flex justify-between text-xs text-slate-600"><span>SGST included (estimate)</span><span>{money(includedTax-includedTax/2)}</span></div></>}
        <p className="text-[11px] text-amber-700">Final GST and promotions are calculated by the server before confirmation.</p>
      </div>
+     {cart.length>0&&<div className="space-y-3 border border-slate-200 rounded-xl p-3 bg-white">
+       <label className="block text-sm font-semibold text-slate-700">Promo code</label><div className="flex flex-wrap gap-2"><input aria-label="Promo code" className="erp-input flex-1 min-w-[130px]" placeholder="Enter coupon code" value={couponInput} onChange={e=>setCouponInput(e.target.value)} disabled={busy||!!pending}/><button type="button" className="erp-primary" disabled={busy||!!pending||!couponInput.trim()} onClick={applyCoupon}>Apply</button>{couponCode&&<button type="button" className="erp-secondary" disabled={busy||!!pending} onClick={clearCoupon}>Remove</button>}</div>
+       {confirmedQuote?.offer&&<div className="rounded-lg bg-emerald-50 text-emerald-800 p-3"><strong>{confirmedQuote.couponApplied?'Coupon applied':'Eligible offer applied'}</strong><p>{confirmedQuote.offer.name} · Save {money(confirmedQuote.offer.discount)}</p></div>}
+       {!confirmedQuote?.offer&&!couponCode&&confirmedQuote?.eligibleOffers?.length>0&&<div className="space-y-2"><strong>Eligible offers</strong>{confirmedQuote.eligibleOffers.map(o=><button key={o.id} type="button" className="erp-secondary w-full text-left" disabled={busy||!!pending} onClick={()=>setOfferId(o.id)}>{o.name} · Save {money(o.discount)}</button>)}</div>}
+       {quoteError?<p role="alert" className="text-sm text-red-700">{quoteError}</p>:!confirmedQuote?<p className="text-xs text-slate-500">Checking final cart total…</p>:null}
+     </div>}
      <div className="border-t border-dashed border-slate-300 pt-4 space-y-2"><div className="flex justify-between text-sm text-slate-600"><span>Subtotal</span><span>{money(total)}</span></div><p className="text-[11px] text-amber-700">Final discounts and GST are confirmed by the server.</p><div className="flex items-center justify-between pt-2"><strong className="text-base">Total payable</strong><strong className="text-2xl text-violet-800">{money(payable)}</strong></div>{method==='Cash'&&<p className="text-xs text-emerald-700">Estimated change: {money(Math.max(0,Number(cash||payable)-payable))}</p>}</div>
      <button className="w-full rounded-xl bg-violet-700 hover:bg-violet-800 py-3.5 text-white font-extrabold text-sm shadow-sm disabled:opacity-40" disabled={!!pending||busy||!usable||!cart.length||cart.some(r=>!Number.isInteger(r.qty)||r.qty<1)} onClick={pay}>{busy?'Processing…':'Validate Stock & Complete Sale →'}</button>
-     {quote&&<div className="rounded-xl bg-white p-3 text-xs border border-slate-200"><h3 className="font-bold mb-2">Ingredient & packaging requirements</h3>{(quote.ingredients||[]).map(r=><p key={r.materialId}>{r.name}: {r.required} {r.unit} required / {r.available} available</p>)}</div>}
+     {confirmedQuote&&<div className="rounded-xl bg-white p-3 text-xs border border-slate-200"><h3 className="font-bold mb-2">Ingredient & packaging requirements</h3>{(quote.ingredients||[]).map(r=><p key={r.materialId}>{r.name}: {r.required} {r.unit} required / {r.available} available</p>)}</div>}
     </div>
    </section>
   </div>
@@ -233,7 +223,7 @@ export default function DirectPOS(){
     <div className="flex justify-between"><span className="text-slate-500">Discount</span><strong className="text-emerald-700">−{money(confirmSale.quote.discount ?? confirmSale.payload.discount)}</strong></div>
     <div className="flex justify-between"><span className="text-slate-500">GST (invoice-recorded)</span><strong>{money(confirmSale.quote.taxTotal||0)}</strong></div>
     <div className="rounded-xl bg-cyan-50 px-4 py-3 flex items-center justify-between"><span className="font-semibold text-slate-800">Amount to collect</span><strong className="text-xl text-slate-950">{money(confirmSale.quote.total)}</strong></div>
-    <p className="text-xs text-slate-500">GST and eligible automatic promotions are included in the server quote.</p>
+    <p className="text-xs text-slate-500">The server has verified prices, stock and any applied coupon or promotion.</p>
    </div>
    <div className="flex gap-3 border-t border-slate-100 bg-slate-50 px-6 py-4"><button type="button" disabled={busy} onClick={()=>setConfirmSale(null)} className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-3 font-semibold text-slate-700 hover:bg-slate-100">Cancel</button><button type="button" disabled={busy} onClick={confirmCheckout} className="flex-1 rounded-xl bg-slate-900 px-4 py-3 font-semibold text-white hover:bg-slate-800 disabled:opacity-50">{busy?'Processing…':'Confirm & post sale'}</button></div>
   </div>

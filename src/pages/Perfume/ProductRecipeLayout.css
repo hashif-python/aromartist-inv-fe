@@ -63,3 +63,39 @@
 .perfume-editor:not(.bulk-perfume-editor) .recipe-footer{width:100%;box-sizing:border-box}
 @media(max-width:800px){.perfume-editor:not(.bulk-perfume-editor) .recipe-grid,.perfume-editor:not(.bulk-perfume-editor) .blend-row,.perfume-editor:not(.bulk-perfume-editor) .recipe-packaging{grid-template-columns:minmax(0,1fr)}.perfume-editor:not(.bulk-perfume-editor) .blend-row button{margin-top:0}}
 @media(max-width:600px){.perfume-editor:not(.bulk-perfume-editor) .recipe-footer>button{flex:1 1 100%}}
+
+/* Clear, responsive formulation summary. */
+.perfume-editor .formulation-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:12px}
+.perfume-editor .formulation-summary>div{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;display:flex;flex-direction:column;gap:6px;padding:12px;min-width:0}
+.perfume-editor .formulation-summary span{font-size:12px;color:#475569}
+.perfume-editor .formulation-summary strong{font-size:18px;line-height:1.4;overflow-wrap:anywhere}
+
+/* Product & formulation actions, page size and header sorting align to the table. */
+.product-formulation-header{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+.product-mode-tabs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.product-mode-tabs :is(button,a){display:inline-flex;min-height:42px;align-items:center;justify-content:center;text-align:center;white-space:nowrap}
+.product-formulation-table .erp-table-toolbar{display:grid;grid-template-columns:minmax(200px,1fr) auto auto;align-items:center;gap:14px}
+.product-formulation-table .erp-table-toolbar>div:first-child{width:100%;max-width:420px;min-width:0}
+.product-page-size{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;white-space:nowrap}
+.product-page-size .erp-input{width:78px;min-height:42px;padding-right:8px}
+.product-formulation-table .erp-table-toolbar input[type=search]{height:42px}
+.product-formulation-table .erp-table-toolbar>span{justify-self:end;white-space:nowrap}
+.product-formulation-table .erp-table{min-width:680px;table-layout:fixed;width:100%}
+.product-formulation-table th:first-child{width:34%}
+.product-formulation-table th:nth-child(2){width:13%}
+.product-formulation-table th:nth-child(3){width:15%}
+.product-formulation-table th:nth-child(4){width:13%}
+.product-formulation-table th:nth-child(5){width:12%}
+.product-formulation-table th:last-child{width:13%}
+.product-formulation-table :is(th,td){vertical-align:middle;padding:12px 16px}
+.product-formulation-table td:first-child{overflow-wrap:anywhere}
+.product-formulation-table .erp-table-sort{width:100%;min-height:27px;white-space:nowrap;gap:5px;text-align:inherit}
+.product-formulation-table .erp-table-sort svg{flex-shrink:0}
+.product-formulation-table td:last-child a{display:inline-flex;justify-content:center;white-space:nowrap}
+@media(max-width:760px){.product-formulation-table .erp-table-toolbar{grid-template-columns:minmax(0,1fr) auto}.product-formulation-table .erp-table-toolbar>span{grid-column:1/-1;justify-self:start}.product-formulation-table :is(th,td){padding:10px 12px}.product-mode-tabs{width:100%}.product-mode-tabs :is(button,a){flex:1 1 auto}}
+@media(max-width:480px){.product-formulation-table .erp-table-toolbar{grid-template-columns:minmax(0,1fr)}.product-formulation-table .erp-table-toolbar>div:first-child{max-width:none}.product-page-size{justify-content:space-between;width:100%}}
+/* Searchable fragrance has its own dropdown button; only the remove action
+   should be offset below the label, not the dropdown control. */
+.perfume-editor:not(.bulk-perfume-editor) .blend-row > button{margin-top:27px}
+.perfume-editor:not(.bulk-perfume-editor) .blend-row .erp-field button{margin-top:0;white-space:normal}
+@media(max-width:800px){.perfume-editor:not(.bulk-perfume-editor) .blend-row > button{margin-top:0}}

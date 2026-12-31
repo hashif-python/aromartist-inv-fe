@@ -122,7 +122,7 @@ export const NAV_GROUPS = [
         label: "Offers & Promotions",
         path: "/sales/offers",
         icon: ShoppingCart,
-        permission: ["sales.pos", "sales.view"],
+        permission: "sales.offer.view",
       },
       {
         label: "Daily Settlement",
