@@ -1,3 +1,4 @@
+import {usePagedList} from '../../hooks/usePagedList';
 import {Link} from 'react-router-dom';
 import { Can } from '../../components/common/Can';
 import React, { useEffect, useState } from 'react';
@@ -11,27 +12,15 @@ import { FragranceModal } from './FragranceModal';
 import { toast } from 'sonner';
 
 export const FragranceMaster = () => {
-  const [fragrances, setFragrances] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const list=usePagedList('/fragrances/',{sortable:['code', 'name', 'refBrand', 'status']});
+  const {rows:fragrances,loading,error,refresh:fetchFragrances,remote}=list;
+
   const [selectedFragrance, setSelectedFragrance] = useState(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [viewFragrance, setViewFragrance] = useState(null);
   const [deleteFragranceItem, setDeleteFragranceItem] = useState(null);
 
-  useEffect(() => {
-    fetchFragrances();
-  }, []);
 
-  const fetchFragrances = async () => {
-    try {
-      const res = await fragranceApi.getFragrances();
-      setFragrances(res.data || []);
-    } catch {
-      toast.error('Failed to load fragrances');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleDeleteConfirm = async () => {
     if (!deleteFragranceItem) return;
@@ -135,7 +124,7 @@ export const FragranceMaster = () => {
 
       <DataTable
         columns={columns}
-        data={fragrances}
+        data={fragrances} remote={remote} error={error} onRetry={fetchFragrances}
         loading={loading}
         searchPlaceholder="Search fragrance name, code or reference inspiration..."
       />

@@ -1,3 +1,4 @@
+import {usePagedList} from '../../hooks/usePagedList';
 import { Can } from '../../components/common/Can';
 import React, { useEffect, useState } from 'react';
 import { PageHeader } from '../../components/common/PageHeader';
@@ -12,32 +13,18 @@ import { PODetailModal } from './PODetailModal';
 import { toast } from 'sonner';
 
 export const PurchaseOrderList = () => {
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const list=usePagedList('/purchases/orders/',{sortable:['poNumber', 'orderDate', 'expectedDate', 'supplierName', 'warehouseName', 'status', 'grandTotal']});
+  const {rows:orders,loading,error,refresh:fetchOrders,remote}=list;
+
   const [selectedPo, setSelectedPo] = useState(null);
   const [deletePoItem, setDeletePoItem] = useState(null);
   const [isEditMode, setIsEditMode] = useState(false);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    fetchOrders();
-  }, []);
 
-  const fetchOrders = async () => {
-    try {
-      const res = await purchaseApi.getPurchaseOrders();
-      setOrders(res.data || []);
-    } catch {
-      toast.error('Failed to load purchase orders');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handlePoUpdate = (updatedPo) => {
-    setOrders((prev) =>
-      prev.map((o) => (o.id === updatedPo.id || o.poNumber === updatedPo.poNumber ? { ...o, ...updatedPo } : o))
-    );
+    fetchOrders();
     setSelectedPo(updatedPo);
   };
 
@@ -147,7 +134,7 @@ export const PurchaseOrderList = () => {
 
       <DataTable
         columns={columns}
-        data={orders}
+        data={orders} remote={remote} error={error} onRetry={fetchOrders}
         loading={loading}
         searchPlaceholder="Search PO number, supplier or receiving warehouse..."
       />

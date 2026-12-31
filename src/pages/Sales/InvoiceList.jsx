@@ -1,3 +1,4 @@
+import {usePagedList} from '../../hooks/usePagedList';
 import { Can } from '../../components/common/Can';
 import React, { useEffect, useState } from 'react';
 import { PageHeader } from '../../components/common/PageHeader';
@@ -13,28 +14,16 @@ import { toast } from 'sonner';
 import {apiClient,errorMessage} from '../../api/client';
 
 export const InvoiceList = () => {
-  const [invoices, setInvoices] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const list=usePagedList('/sales/invoices/',{sortable:['invoiceNumber', 'date', 'customerName', 'branchName', 'subtotal', 'discount', 'total', 'paymentStatus', 'salesperson']});
+  const {rows:invoices,loading,error,refresh:fetchInvoices,remote}=list;
+
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [printInvoice, setPrintInvoice] = useState(null);
   const [returnInvoice, setReturnInvoice] = useState(null);
   const [editInvoice, setEditInvoice] = useState(null);
   const [deleteInvoice, setDeleteInvoice] = useState(null);
 
-  useEffect(() => {
-    fetchInvoices();
-  }, []);
 
-  const fetchInvoices = async () => {
-    try {
-      const res = await salesApi.getInvoices();
-      setInvoices(res.data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleDeleteInvoice = async () => {
     if (!deleteInvoice) return;
@@ -168,7 +157,7 @@ export const InvoiceList = () => {
         subtitle="Completed sales ledger, printable receipts & sales return workflows"
       />
 
-      <DataTable columns={columns} data={invoices} loading={loading} searchPlaceholder="Search invoice number or customer..." />
+      <DataTable columns={columns} data={invoices} remote={remote} error={error} onRetry={fetchInvoices} loading={loading} searchPlaceholder="Search invoice number or customer..." />
 
       {selectedInvoice && (
         <InvoiceDetailModal isOpen={!!selectedInvoice} invoice={selectedInvoice} onClose={() => setSelectedInvoice(null)} />

@@ -1,3 +1,4 @@
+import {usePagedList} from '../../hooks/usePagedList';
 import { Can } from '../../components/common/Can';
 import React, { useEffect, useState } from 'react';
 import { PageHeader } from '../../components/common/PageHeader';
@@ -12,8 +13,9 @@ import { TextInput, SelectInput } from '../../components/forms/FormControls';
 import { toast } from 'sonner';
 
 export const SupplierList = () => {
-  const [suppliers, setSuppliers] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const list=usePagedList('/suppliers/',{sortable:['code', 'name', 'contact', 'phone', 'status']});
+  const {rows:suppliers,loading,error,refresh:fetchSuppliers,remote}=list;
+
   const [selectedSupplier, setSelectedSupplier] = useState(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [deleteSupplierItem, setDeleteSupplierItem] = useState(null);
@@ -28,20 +30,7 @@ export const SupplierList = () => {
   const [submitting, setSubmitting] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
 
-  useEffect(() => {
-    fetchSuppliers();
-  }, []);
 
-  const fetchSuppliers = async () => {
-    try {
-      const res = await supplierApi.getSuppliers();
-      setSuppliers(res.data || []);
-    } catch {
-      toast.error('Failed to load suppliers');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleAddSupplier = async (e) => {
     e.preventDefault();
@@ -188,9 +177,7 @@ export const SupplierList = () => {
   };
 
   const handleSupplierUpdate = (updatedSup) => {
-    setSuppliers((prev) =>
-      prev.map((s) => (s.id === updatedSup.id ? { ...s, ...updatedSup } : s))
-    );
+    fetchSuppliers();
     setSelectedSupplier(updatedSup);
   };
 
@@ -212,7 +199,7 @@ export const SupplierList = () => {
 
       <DataTable
         columns={columns}
-        data={suppliers}
+        data={suppliers} remote={remote} error={error} onRetry={fetchSuppliers}
         loading={loading}
         searchPlaceholder="Search supplier code, name, contact or phone..."
       />

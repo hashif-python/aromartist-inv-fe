@@ -1,3 +1,4 @@
+import {usePagedList} from '../../hooks/usePagedList';
 import { CreateRecordModal } from '../../components/common/CreateRecordModal';
 import { Can } from '../../components/common/Can';
 import React, { useEffect, useState } from 'react';
@@ -12,26 +13,14 @@ import { toast } from 'sonner';
 
 export const CustomerList = () => {
   const [creating,setCreating] = useState(false);
-  const [customers, setCustomers] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const list=usePagedList('/customers/',{sortable:['name', 'mobile', 'email']});
+  const {rows:customers,loading,error,refresh:fetchCustomers,remote}=list;
+
   const [selectedCustomerId, setSelectedCustomerId] = useState(null);
   const [editCustomer, setEditCustomer] = useState(null);
   const [deleteCustomerItem, setDeleteCustomerItem] = useState(null);
 
-  useEffect(() => {
-    fetchCustomers();
-  }, []);
 
-  const fetchCustomers = async () => {
-    try {
-      const res = await customerApi.getCustomers();
-      setCustomers(res.data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleDeleteConfirm = async () => {
     if (!deleteCustomerItem) return;
@@ -40,7 +29,7 @@ export const CustomerList = () => {
         await customerApi.deleteCustomer(deleteCustomerItem.id);
       }
       toast.success(`Customer "${deleteCustomerItem.name}" deleted successfully.`);
-      setCustomers((prev) => prev.filter((c) => c.id !== deleteCustomerItem.id));
+      fetchCustomers();
     } catch (err) {
       toast.error(err.response?.data?.detail || 'The operation could not be saved.');
     } finally {
@@ -142,7 +131,7 @@ export const CustomerList = () => {
 
       <Can permission={["sales.customer.create","customers.manage"]}><button onClick={() => setCreating(true)} className="mb-4 px-4 py-2 rounded-xl bg-[var(--primary)] text-white">Add Customer</button></Can>
       {creating && <CreateRecordModal title="Add Customer" defaults={{status:'active'}} fields={[{name:'name',label:'Customer Name',required:true},{name:'mobile',label:'Mobile Number',required:true},{name:'email',label:'Email Address',type:'email'},{name:'address',label:'Address'},{name:'notes',label:'Notes'},{name:'status',label:'Status',options:['active','inactive'],required:true}]} save={customerApi.createCustomer} onSuccess={fetchCustomers} onClose={() => setCreating(false)} />}
-      <DataTable columns={columns} data={customers} loading={loading} searchPlaceholder="Search customer by name or phone..." />
+      <DataTable columns={columns} data={customers} remote={remote} error={error} onRetry={fetchCustomers} loading={loading} searchPlaceholder="Search customer by name or phone..." />
 
       {selectedCustomerId && (
         <CustomerDetailModal

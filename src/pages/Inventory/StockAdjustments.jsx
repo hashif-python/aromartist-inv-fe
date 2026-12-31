@@ -1,3 +1,4 @@
+import {usePagedList} from '../../hooks/usePagedList';
 import React, { useState, useEffect } from 'react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { DataTable } from '../../components/common/DataTable';
@@ -15,8 +16,8 @@ export const StockAdjustments = () => {
   const [locations, setLocations] = useState([]);
   const [rawMaterials, setRawMaterials] = useState([]);
   const [finishedProducts, setFinishedProducts] = useState([]);
-  const [adjustmentHistory, setAdjustmentHistory] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const history=usePagedList('/inventory/adjustments/',{sortable:['reference','date','item','location','reason','user']});
+  const {rows:adjustmentHistory,loading,remote,error:historyError,refresh:refreshHistory}=history;
 
   // Form Modal visibility
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -35,17 +36,16 @@ export const StockAdjustments = () => {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    loadFormData();
-  }, []);
+    if(isModalOpen)loadFormData();
+  }, [isModalOpen]);
 
   const loadFormData = async () => {
     try {
-      const [wRes, bRes, rmRes, pRes, mRes] = await Promise.all([
+      const [wRes, bRes, rmRes, pRes] = await Promise.all([
         warehouseApi.getWarehouses(),
         branchApi.getBranches(),
         inventoryApi.getRawMaterials(),
         productApi.getVariants(),
-        inventoryApi.getMovements(),
       ]);
 
       const locList = [
@@ -59,13 +59,8 @@ export const StockAdjustments = () => {
 
       if (rmRes.data?.length) setSelectedItemId(rmRes.data[0].id);
 
-      // Filter history movements of type STOCK_ADJUSTMENT
-      const history = (mRes.data || []).filter((m) => m.transaction === 'STOCK_ADJUSTMENT');
-      setAdjustmentHistory(history);
     } catch {
       toast.error('Failed to load stock adjustment form data');
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -114,7 +109,7 @@ export const StockAdjustments = () => {
         notes: notes.trim(),
       });
 
-      await loadFormData();
+      refreshHistory();
       toast.success(`Stock adjustment for ${currentItem.name || currentItem.sku} recorded successfully!`);
       setIsConfirming(false);
       setIsModalOpen(false);
@@ -296,7 +291,7 @@ export const StockAdjustments = () => {
         <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider">Stock Adjustment Audit History</h3>
         <DataTable
           columns={columns}
-          data={adjustmentHistory}
+          data={adjustmentHistory} remote={remote} error={historyError} onRetry={refreshHistory}
           loading={loading}
           searchPlaceholder="Search reference, item or reason..."
         />

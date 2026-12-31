@@ -1,3 +1,4 @@
+import {usePagedList} from '../../hooks/usePagedList';
 import React, { useEffect, useState } from 'react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { DataTable } from '../../components/common/DataTable';
@@ -11,27 +12,13 @@ import { Can } from '../../components/common/Can';
 import { toast } from 'sonner';
 
 export const StockTransferList = () => {
-  const [transfers, setTransfers] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const list=usePagedList('/transfers/',{sortable:['transferNo', 'sourceName', 'destName', 'date', 'status']});
+  const {rows:transfers,loading,error,refresh:fetchTransfers,remote}=list;
+
   const [deleteTransferItem, setDeleteTransferItem] = useState(null);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    fetchTransfers();
-  }, []);
 
-  const fetchTransfers = async () => {
-    try {
-      setLoading(true);
-      const res = await transferApi.getTransfers();
-      setTransfers(res.data || []);
-    } catch (err) {
-      console.error(err);
-      toast.error('Failed to load stock transfers list');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleQuickAction = async (e, transfer, nextStatus) => {
     e.stopPropagation();
@@ -206,7 +193,7 @@ export const StockTransferList = () => {
 
       <DataTable
         columns={columns}
-        data={transfers}
+        data={transfers} remote={remote} error={error} onRetry={fetchTransfers}
         loading={loading}
         searchPlaceholder="Search transfer number, source or destination..."
       />

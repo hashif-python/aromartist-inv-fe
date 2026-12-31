@@ -1,3 +1,4 @@
+import {usePagedList} from '../../hooks/usePagedList';
 import {Link} from 'react-router-dom';
 import React,{useEffect,useRef,useState} from 'react';
 import {apiClient as api,errorMessage} from '../../api/client';
@@ -5,39 +6,16 @@ import {useAuth} from '../../context/AuthContext';
 import {RecipeEditor} from './ProductRecipe';
 const money=n=>`INR ${Number(n||0).toFixed(2)}`;
 export default function DirectPOS(){
- const {user,hasPermission,singleLocationMode,storeSetup}=useAuth();const [workspace,setWorkspace]=useState({branches:[]}),[branchId,setBranch]=useState(storeSetup?.branchId||user?.branchId||''),[physicalBranchId,setPhysical]=useState(''),[products,setProducts]=useState([]),[search,setSearch]=useState(''),[cart,setCart]=useState([]),[creating,setCreating]=useState(false),[customers,setCustomers]=useState([]),[customerId,setCustomer]=useState('cust-walkin'),[method,setMethod]=useState('Cash'),[cash,setCash]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[quote,setQuote]=useState(null),[receipt,setReceipt]=useState(null),[pending,setPending]=useState(null),[confirmSale,setConfirmSale]=useState(null);const lock=useRef(false);
+ const {user,hasPermission,singleLocationMode,storeSetup}=useAuth();const [workspace,setWorkspace]=useState({branches:[]}),[branchId,setBranch]=useState(storeSetup?.branchId||user?.branchId||''),[physicalBranchId,setPhysical]=useState(''),[cart,setCart]=useState([]),[creating,setCreating]=useState(false),[customers,setCustomers]=useState([]),[customerId,setCustomer]=useState('cust-walkin'),[method,setMethod]=useState('Cash'),[cash,setCash]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[quote,setQuote]=useState(null),[receipt,setReceipt]=useState(null),[pending,setPending]=useState(null),[confirmSale,setConfirmSale]=useState(null);const lock=useRef(false);
  const [payments,setPayments]=useState([{method:'Cash',amount:''},{method:'UPI',amount:''}]);
  const splitTotal=payments.reduce((n,p)=>n+Math.round(Number(p.amount||0)*100),0);
  const storageKey=`blend_checkout_${user?.id}`;const branch=workspace.branches.find(b=>b.id===branchId);const physical=workspace.branches.filter(b=>branch?.physicalBranches?.includes(b.id)&&!b.isVirtual);const usable=!!branch&&(!branch.isVirtual||!!physicalBranchId);
 
- const [posCatalogueLoading,setPosCatalogueLoading]=useState(true),[posCatalogueError,setPosCatalogueError]=useState(''),[posPage,setPosPage]=useState(1);
- const posRequest=useRef(null);
- const reload=async()=>{
-   posRequest.current?.abort();
-   if(!usable){setPosCatalogueLoading(false);return;}
-   const controller=new AbortController();posRequest.current=controller;
-   setPosCatalogueLoading(true);setPosCatalogueError('');
-   try{
-     const first=await api.get('/perfume-products/',{params:{branchId,physicalBranchId,limit:200,offset:0},signal:controller.signal});
-     let rows=first.data;
-     if(!Array.isArray(rows))throw new Error('Unexpected catalogue response');
-     if(rows.length===200){
-       for(let offset=200;offset<10000;offset+=200){
-         const next=await api.get('/perfume-products/',{params:{branchId,physicalBranchId,limit:200,offset},signal:controller.signal});
-         if(!Array.isArray(next.data))throw new Error('Unexpected catalogue response');
-         if(next.data.some(p=>rows.some(r=>r.id===p.id)))break;
-         rows=rows.concat(next.data);if(next.data.length<200)break;
-       }
-     }
-     if(!controller.signal.aborted)setProducts(rows);
-   }catch(e){if(!controller.signal.aborted)setPosCatalogueError(errorMessage(e));}
-   finally{if(!controller.signal.aborted)setPosCatalogueLoading(false);}
- };
- useEffect(()=>()=>posRequest.current?.abort(),[]);
- useEffect(()=>setPosPage(1),[search,branchId,physicalBranchId]);
-
- useEffect(()=>{api.get('/perfume-workspace/').then(r=>{setWorkspace(r.data);if(!branchId&&r.data.branches.length)setBranch(r.data.branches[0].id);}).catch(e=>setError(errorMessage(e)));api.get('/customers/').then(r=>setCustomers(r.data)).catch(()=>{});const saved=sessionStorage.getItem(storageKey);if(saved){try{setPending(JSON.parse(saved));}catch{sessionStorage.removeItem(storageKey);}}},[]);
- useEffect(()=>{setProducts([]);setQuote(null);reload();},[branchId,physicalBranchId,workspace.branches.length]);
+ const catalogue=usePagedList('/perfume-products/',{params:{branchId,physicalBranchId:physicalBranchId||undefined,status:'active'},pageSize:24,enabled:usable,staleTime:0});
+ const {rows:visibleProducts,count:productCount,loading:posCatalogueLoading,error:posCatalogueError,refresh:reload,remote:posPagination}=catalogue;
+ const {page:posPage,setPage:setPosPage,search,setSearch}=posPagination;
+ useEffect(()=>{api.get('/perfume-workspace/',{params:{branchesOnly:1}}).then(r=>{setWorkspace(r.data);if(!branchId&&r.data.branches.length)setBranch(r.data.branches[0].id);}).catch(e=>setError(errorMessage(e)));api.get('/customers/').then(r=>setCustomers(r.data)).catch(()=>{});const saved=sessionStorage.getItem(storageKey);if(saved){try{setPending(JSON.parse(saved));}catch{sessionStorage.removeItem(storageKey);}}},[]);
+ useEffect(()=>{setQuote(null);},[branchId,physicalBranchId]);
  const changeBranch=(value)=>{if(cart.length&&!window.confirm('Clear the current cart and switch branch?'))return;setCart([]);clearCoupon();setBranch(value);setPhysical('');};
  const add=p=>{setQuote(null);setCart(rows=>rows.some(r=>r.productId===p.id)?rows.map(r=>r.productId===p.id?{...r,qty:r.qty+1}:r):[...rows,{productId:p.id,recipeRevision:p.recipeRevision,pricingToken:p.pricingToken,qty:1,name:p.name,price:p.sellingPrice,volume:p.fillVolumeMl}]);};
  const [offerId,setOfferId]=useState('auto'),[couponInput,setCouponInput]=useState(''),[couponCode,setCouponCode]=useState(''),[quoteError,setQuoteError]=useState('');
@@ -79,7 +57,6 @@ export default function DirectPOS(){
   }finally{setBusy(false);lock.current=false;}
  };
 
- const visibleProducts=products.filter(p=>p.status==='active'&&`${p.name} ${p.code}`.toLowerCase().includes(search.toLowerCase()));
  const [discountMode,setDiscountMode]=useState('amount');
  const [discountValue,setDiscountValue]=useState('');
  const discountAmount=Math.min(total,discountMode==='percent'?total*Math.min(100,Math.max(0,Number(discountValue)||0))/100:Math.max(0,Number(discountValue)||0));
@@ -115,10 +92,10 @@ export default function DirectPOS(){
    {branch?.isVirtual&&<label className="flex-1 min-w-[200px] text-xs font-semibold text-slate-600">Physical selling branch<select className="erp-input mt-1" disabled={!!pending||busy} value={physicalBranchId} onChange={e=>{setCart([]);setPhysical(e.target.value);}}><option value="">Select physical branch</option>{physical.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
    <button className="erp-secondary" type="button" disabled={!usable||!!pending||busy} onClick={()=>setCreating({mode:'mix'})}>Mix Fragrance</button>
   </div>
-  {creating&&<RecipeEditor mixOnly key={creating.mode+':'+(creating.product?.id||'new')} initialMode={creating.mode} initialValues={creating.product?{recipe:creating.product.recipe,bottleSizeId:creating.product.bottleSizeId,fragranceType:creating.product.fragranceType,fillVolumeMl:creating.product.fillVolumeMl,pricingMode:'auto',formulaNo:'',status:'active'}:undefined} branchId={branchId} physicalBranchId={physicalBranchId} onCancel={()=>setCreating(false)} onSaved={p=>{setCreating(false);setProducts(rows=>[p,...rows.filter(x=>x.id!==p.id)]);add(p);}}/>}
+  {creating&&<RecipeEditor mixOnly key={creating.mode+':'+(creating.product?.id||'new')} initialMode={creating.mode} initialValues={creating.product?{recipe:creating.product.recipe,bottleSizeId:creating.product.bottleSizeId,fragranceType:creating.product.fragranceType,fillVolumeMl:creating.product.fillVolumeMl,pricingMode:'auto',formulaNo:'',status:'active'}:undefined} branchId={branchId} physicalBranchId={physicalBranchId} onCancel={()=>setCreating(false)} onSaved={p=>{setCreating(false);reload();add(p);}}/>}
   <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
    <section className="xl:col-span-7 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-    <div className="p-5 border-b border-slate-100"><div className="flex items-center justify-between mb-4"><div><h2 className="text-lg font-extrabold text-slate-900">Product catalogue</h2><p className="text-xs text-slate-500">Choose a perfume to add to the current bill</p></div><span className="rounded-full bg-violet-50 px-3 py-1 text-xs font-bold text-violet-700">{visibleProducts.length} products</span></div><input aria-label="Search products" className="erp-input w-full" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search perfume name or product code…"/></div>
+    <div className="p-5 border-b border-slate-100"><div className="flex items-center justify-between mb-4"><div><h2 className="text-lg font-extrabold text-slate-900">Product catalogue</h2><p className="text-xs text-slate-500">Choose a perfume to add to the current bill</p></div><span className="rounded-full bg-violet-50 px-3 py-1 text-xs font-bold text-violet-700">{productCount} products</span></div><input aria-label="Search products" className="erp-input w-full" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search perfume name or product code…"/></div>
     <div className="p-4 grid sm:grid-cols-2 2xl:grid-cols-3 gap-3 max-h-[660px] overflow-y-auto">
      
 {posCatalogueLoading && (
@@ -157,8 +134,8 @@ export default function DirectPOS(){
 )}
 {posCatalogueError&&!posCatalogueLoading&&<div role="alert" className="col-span-full p-4 text-red-700">{posCatalogueError} <button className="erp-secondary" onClick={reload}>Retry</button></div>}
      {!posCatalogueLoading&&!posCatalogueError&&visibleProducts.length===0&&<p className="col-span-full py-16 text-center text-sm text-slate-500">No perfumes found. Mix fragrances to begin.</p>}
-     {!posCatalogueLoading&&!posCatalogueError&&visibleProducts.length>24&&<div className="col-span-full flex items-center justify-between gap-2"><button className="erp-secondary" disabled={posPage<=1} onClick={()=>setPosPage(p=>p-1)}>Previous</button><span>Page {posPage} / {Math.ceil(visibleProducts.length/24)}</span><button className="erp-secondary" disabled={posPage*24>=visibleProducts.length} onClick={()=>setPosPage(p=>p+1)}>Next</button></div>}
-     {!posCatalogueLoading&&!posCatalogueError&&visibleProducts.slice((posPage-1)*24,posPage*24).map(p=><article className="rounded-2xl border border-slate-200 p-4 bg-white hover:border-violet-300 hover:shadow-md transition-all flex flex-col gap-3" key={p.id}>
+     {!posCatalogueLoading&&!posCatalogueError&&productCount>24&&<div className="col-span-full flex items-center justify-between gap-2"><button className="erp-secondary" disabled={posPage<=1} onClick={()=>setPosPage(posPage-1)}>Previous</button><span>Page {posPage} / {Math.ceil(productCount/24)}</span><button className="erp-secondary" disabled={posPage*24>=productCount} onClick={()=>setPosPage(posPage+1)}>Next</button></div>}
+     {!posCatalogueLoading&&!posCatalogueError&&visibleProducts.map(p=><article className="rounded-2xl border border-slate-200 p-4 bg-white hover:border-violet-300 hover:shadow-md transition-all flex flex-col gap-3" key={p.id}>
       <div className="flex justify-between gap-2"><div className="w-11 h-11 rounded-xl bg-violet-50 flex items-center justify-center text-xl">✦</div><span className={`self-start text-[11px] font-bold px-2 py-1 rounded-full ${p.available>0?'bg-emerald-50 text-emerald-700':'bg-rose-50 text-rose-700'}`}>{p.available} available</span></div>
       <div><h3 className="font-extrabold text-slate-900 text-base">{p.name}</h3><p className="text-xs text-slate-500 mt-1">{p.fillVolumeMl} ml · {p.pricing?.typeName||'Perfume'}</p><p className="text-xl font-black text-violet-800 mt-2">{money(p.sellingPrice)}</p></div>
       {p.pricingError&&<p role="alert" className="text-xs text-red-600">{p.pricingError}</p>}

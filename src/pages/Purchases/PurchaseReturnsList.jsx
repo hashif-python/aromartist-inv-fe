@@ -1,3 +1,4 @@
+import {usePagedList} from '../../hooks/usePagedList';
 import { Can } from '../../components/common/Can';
 import React, { useEffect, useState } from 'react';
 import { PageHeader } from '../../components/common/PageHeader';
@@ -11,9 +12,9 @@ import { ReturnDetailModal } from './ReturnDetailModal';
 import { toast } from 'sonner';
 
 export const PurchaseReturnsList = () => {
-  const [returns, setReturns] = useState([]);
+  const {rows:returns,loading,error,refresh:fetchReturns,remote}=usePagedList('/purchases/returns/',{sortable:['returnRef','supplierName','linkedRef','date','item','reason']});
   const [grns, setGrns] = useState([]);
-  const [loading, setLoading] = useState(true);
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedReturn, setSelectedReturn] = useState(null);
   const [deleteReturnItem, setDeleteReturnItem] = useState(null);
@@ -31,21 +32,7 @@ export const PurchaseReturnsList = () => {
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    fetchReturns();
-    fetchGRNs();
-  }, []);
-
-  const fetchReturns = async () => {
-    try {
-      const res = await purchaseApi.getPurchaseReturns();
-      setReturns(res.data || []);
-    } catch {
-      toast.error('Failed to load purchase returns');
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(()=>{if(isModalOpen)fetchGRNs();},[isModalOpen]);
 
   const fetchGRNs = async () => {
     try {
@@ -135,7 +122,7 @@ export const PurchaseReturnsList = () => {
     {
       header: 'Return Ref',
       accessor: 'returnRef',
-      render: (row) => <span className="font-mono font-bold text-rose-600">{row.returnRef}</span>,
+      render: (row) => <span className="font-mono font-bold text-rose-600">{row.returnNumber || row.returnRef}</span>,
     },
     {
       header: 'Supplier',
@@ -258,9 +245,7 @@ export const PurchaseReturnsList = () => {
   };
 
   const handleReturnUpdate = (updatedReturn) => {
-    setReturns((prev) =>
-      prev.map((r) => (r.id === updatedReturn.id || r.returnRef === updatedReturn.returnRef ? { ...r, ...updatedReturn } : r))
-    );
+    fetchReturns();
     setSelectedReturn(updatedReturn);
   };
 
@@ -282,7 +267,7 @@ export const PurchaseReturnsList = () => {
 
       <DataTable
         columns={columns}
-        data={returns}
+        data={returns} remote={remote} error={error} onRetry={fetchReturns}
         loading={loading}
         searchPlaceholder="Search return ref, supplier, linked GRN or returned item..."
       />

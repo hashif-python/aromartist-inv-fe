@@ -1,3 +1,4 @@
+import {usePagedList} from '../../hooks/usePagedList';
 import {useAuth} from '../../context/AuthContext';
 import React, { useEffect, useState } from 'react';
 import { PageHeader } from '../../components/common/PageHeader';
@@ -14,8 +15,8 @@ import { toast } from 'sonner';
 
 export const StockOverview = () => {
   const {singleLocationMode}=useAuth();
-  const [stockList, setStockList] = useState([]);
-  const [loading, setLoading] = useState(true);
+
+
   const [historyItem,setHistoryItem]=useState(null);
   const [history,setHistory]=useState([]);
   const [historyLoading,setHistoryLoading]=useState(false);
@@ -36,37 +37,15 @@ export const StockOverview = () => {
   const [materialTypeFilter, setMaterialTypeFilter] = useState('All Types');
   const [stockStatusFilter, setStockStatusFilter] = useState('All Statuses');
 
-  useEffect(() => {
-    fetchComprehensiveStock();
-  }, []);
-
-  const fetchComprehensiveStock = async () => {
-    try {
-      const res = await inventoryApi.getStockOverview();
-      setStockList(res.data);
-    } catch {
-      toast.error('Failed to load comprehensive stock overview');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Filtered dataset
-  const filteredData = stockList.filter((item) => {
-    const matchWH = singleLocationMode || warehouseFilter === 'All Warehouses' || item.location === warehouseFilter;
-    const matchBR = singleLocationMode || branchFilter === 'All Branches' || item.location === branchFilter;
-    const matchType =
-      materialTypeFilter === 'All Types'
-        ? true
-        : materialTypeFilter === 'Raw Material'
-        ? item.itemType === 'Raw Material'
-        : materialTypeFilter === 'Finished Product'
-        ? item.itemType === 'Finished Product'
-        : item.category === materialTypeFilter;
-    const matchStatus = stockStatusFilter === 'All Statuses' || item.stockStatus === stockStatusFilter;
-
-    return matchWH && matchBR && matchType && matchStatus;
-  });
+  const list=usePagedList('/inventory/stock-overview/',{params:{
+    location:singleLocationMode?undefined:warehouseFilter!=='All Warehouses'?warehouseFilter:branchFilter!=='All Branches'?branchFilter:undefined,
+    itemType:['Raw Material','Finished Product'].includes(materialTypeFilter)?materialTypeFilter:undefined,
+    category:['All Types','Raw Material','Finished Product'].includes(materialTypeFilter)?undefined:materialTypeFilter,
+    stockStatus:stockStatusFilter!=='All Statuses'?stockStatusFilter:undefined
+  },sortable:['code','name','location','opening','incoming','outgoing','available','latestPurchasePrice','unitCost','value','stockStatus']});
+  const {rows:filteredData,loading,error,refresh:fetchComprehensiveStock,remote}=list;
+  const [facets,setFacets]=useState({});
+  useEffect(()=>{if(list.facets)setFacets(list.facets);},[list.facets]);
 
   const columns = [
     { header: 'Item Code / SKU', accessor: 'code', render: (row) => <span className="font-mono font-bold text-[var(--primary)]">{row.code}</span> },
@@ -163,7 +142,7 @@ export const StockOverview = () => {
               setWarehouseFilter(e.target.value);
               setBranchFilter('All Branches');
             }}
-            options={['All Warehouses', ...new Set(stockList.filter(x => x.locationType === 'Warehouse').map(x => x.location))]}
+            options={['All Warehouses', ...new Set([...(facets.warehouses||[]),...(warehouseFilter!=='All Warehouses'?[warehouseFilter]:[])])]}
           />
 
           <SelectInput
@@ -173,7 +152,7 @@ export const StockOverview = () => {
               setBranchFilter(e.target.value);
               setWarehouseFilter('All Warehouses');
             }}
-            options={['All Branches', ...new Set(stockList.filter(x => x.locationType === 'Branch').map(x => x.location))]}
+            options={['All Branches', ...new Set([...(facets.branches||[]),...(branchFilter!=='All Branches'?[branchFilter]:[])])]}
           />
 
           </>}
@@ -181,7 +160,7 @@ export const StockOverview = () => {
             label="Filter by Material / Item Type"
             value={materialTypeFilter}
             onChange={(e) => setMaterialTypeFilter(e.target.value)}
-            options={['All Types', 'Raw Material', 'Finished Product', ...new Set(stockList.filter(x=>x.itemType==='Raw Material').map(x=>x.category))]}
+            options={['All Types', 'Raw Material', 'Finished Product', ...(facets.categories||[])]}
           />
 
           <SelectInput
@@ -193,11 +172,11 @@ export const StockOverview = () => {
         </div>
       </div>
 
-      <button type="button" className="erp-secondary mb-3" onClick={()=>{setLoading(true);fetchComprehensiveStock();}}>Refresh stock</button>
+      <button type="button" className="erp-secondary mb-3" onClick={fetchComprehensiveStock}>Refresh stock</button>
       {historyItem&&<div className="fixed inset-0 z-[100] bg-black/40 flex items-center justify-center p-4" onClick={()=>setHistoryItem(null)}><section role="dialog" aria-modal="true" aria-label="Purchase price history" className="erp-panel bg-white w-full max-w-5xl max-h-[85vh] overflow-auto p-5 space-y-4" onClick={e=>e.stopPropagation()}><div className="flex justify-between items-center gap-3"><div><h2 className="text-xl font-bold">{historyItem.name}</h2><p>Accepted purchase receipts · {historyItem.unit}</p></div><button type="button" className="erp-secondary" onClick={()=>setHistoryItem(null)}>Close</button></div>{historyLoading?<p role="status">Loading price history…</p>:historyError?<p role="alert">{historyError}</p>:<><p>Latest purchase price: <strong>{price(history[0]?.unitPrice)}</strong> · Previous: {price(history[1]?.unitPrice)}</p><DataTable data={history} columns={[{header:'Date',accessor:'date'},{header:'GRN',accessor:'reference'},{header:'Purchase order',accessor:'purchaseOrder'},{header:'Supplier',accessor:'supplier'},{header:'Warehouse',accessor:'warehouse'},{header:'Accepted quantity',accessor:'quantity'},{header:'Unit price',accessor:'unitPrice',render:r=>price(r.unitPrice)}]} emptyMessage="No accepted purchase receipts yet."/></>}</section></div>}
       <DataTable
         columns={columns}
-        data={filteredData}
+        data={filteredData} remote={remote} error={error} onRetry={fetchComprehensiveStock}
         loading={loading}
         searchPlaceholder="Search item name, code, SKU or location..."
       />

@@ -1,3 +1,4 @@
+import {usePagedList} from '../../hooks/usePagedList';
 import React, { useEffect, useState } from 'react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { DataTable } from '../../components/common/DataTable';
@@ -11,26 +12,14 @@ import { GRNDetailModal } from './GRNDetailModal';
 import { toast } from 'sonner';
 
 export const GoodsReceiptList = () => {
-  const [grns, setGrns] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const list=usePagedList('/purchases/grn/',{sortable:['grnNumber', 'receiveDate', 'supplierName', 'warehouseName', 'poNumber', 'status']});
+  const {rows:grns,loading,error,refresh:fetchGRNs,remote}=list;
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedGrn, setSelectedGrn] = useState(null);
   const [deleteGrnItem, setDeleteGrnItem] = useState(null);
 
-  useEffect(() => {
-    fetchGRNs();
-  }, []);
 
-  const fetchGRNs = async () => {
-    try {
-      const res = await purchaseApi.getGoodsReceipts();
-      setGrns(res.data || []);
-    } catch {
-      toast.error('Failed to load goods receipts');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleDeleteConfirm = async () => {
     if (!deleteGrnItem) return;
@@ -129,7 +118,7 @@ export const GoodsReceiptList = () => {
 
       <DataTable
         columns={columns}
-        data={grns}
+        data={grns} remote={remote} error={error} onRetry={fetchGRNs}
         loading={loading}
         searchPlaceholder="Search GRN number, PO reference, supplier or warehouse..."
       />

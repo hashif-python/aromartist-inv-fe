@@ -1,3 +1,4 @@
+import {usePagedList} from '../../hooks/usePagedList';
 import React, { useEffect, useState } from 'react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { DataTable } from '../../components/common/DataTable';
@@ -6,23 +7,11 @@ import { formatDate } from '../../utils/formatters';
 import { ArrowUpRight, ArrowDownLeft } from 'lucide-react';
 
 export const StockMovements = () => {
-  const [movements, setMovements] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const list=usePagedList('/inventory/movements/',{sortable:['date', 'transaction', 'reference', 'item', 'location', 'user']});
+  const {rows:movements,loading,error,refresh:fetchMovements,remote}=list;
 
-  useEffect(() => {
-    fetchMovements();
-  }, []);
 
-  const fetchMovements = async () => {
-    try {
-      const res = await inventoryApi.getMovements();
-      setMovements(res.data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+
 
   const columns = [
     { header: 'Date & Time', accessor: 'date', render: (row) => <span className="text-xs font-medium text-gray-700">{formatDate(row.date, true)}</span> },
@@ -65,7 +54,7 @@ export const StockMovements = () => {
         subtitle="Complete immutable ledger of raw material & finished goods movements"
       />
 
-      <DataTable columns={columns} data={movements} loading={loading} searchPlaceholder="Search reference, transaction or item..." />
+      <DataTable columns={columns} data={movements} remote={remote} error={error} onRetry={fetchMovements} loading={loading} searchPlaceholder="Search reference, transaction or item..." />
     </div>
   );
 };
