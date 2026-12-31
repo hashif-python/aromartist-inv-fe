@@ -179,7 +179,7 @@ export const InvoiceList = () => {
             <div className="flex items-center justify-between border-b border-gray-200 pb-3 mb-4">
               <div>
                 <span className="font-mono text-xs font-bold text-[var(--primary)] block">{editInvoice.invoiceNumber}</span>
-                <h3 className="text-lg font-bold text-gray-900">Edit Sales Invoice</h3>
+                <h3 className="text-lg font-bold text-gray-900">Edit Customer Details</h3>
               </div>
               <button onClick={() => setEditInvoice(null)} className="text-gray-500 hover:text-gray-600">
                 <X className="w-5 h-5" />
@@ -192,11 +192,7 @@ export const InvoiceList = () => {
                   toast.error('Customer name is required.');
                   return;
                 }
-                if (!editInvoice.total || Number(editInvoice.total) <= 0) {
-                  toast.error('Invoice total amount must be greater than zero.');
-                  return;
-                }
-                try { await salesApi.updateInvoice(editInvoice.id, editInvoice); fetchInvoices();
+                try { await salesApi.updateInvoice(editInvoice.id, {customerName:editInvoice.customerName.trim(),customerMobile:(editInvoice.customerMobile||'').trim()}); fetchInvoices();
                 toast.success(`Invoice "${editInvoice.invoiceNumber}" updated successfully!`);
                 setEditInvoice(null); } catch (err) { toast.error(err.response?.data?.detail || 'Unable to save changes.'); }
               }}
@@ -207,6 +203,7 @@ export const InvoiceList = () => {
                 <input
                   type="text"
                   required
+                  maxLength={160}
                   value={editInvoice.customerName || ''}
                   onChange={(e) => setEditInvoice({ ...editInvoice, customerName: e.target.value })}
                   className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[var(--primary)] outline-none"
@@ -214,55 +211,17 @@ export const InvoiceList = () => {
               </div>
 
               <div>
-                <label className="block font-semibold text-gray-700 mb-1">Payment Status <span className="text-rose-500">*</span></label>
-                <select
-                  required
-                  value={editInvoice.paymentStatus || 'Completed'}
-                  onChange={(e) => setEditInvoice({ ...editInvoice, paymentStatus: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[var(--primary)] outline-none bg-white font-medium"
-                >
-                  <option value="Completed">Completed / Paid</option>
-                  <option value="Pending">Pending</option>
-                  <option value="Partial">Partial Payment</option>
-                  <option value="Refunded">Refunded</option>
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Discount <span className="text-rose-500">*</span></label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    required
-                    value={editInvoice.discount || 0}
-                    onChange={(e) => setEditInvoice({ ...editInvoice, discount: Number(e.target.value) })}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[var(--primary)] outline-none font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-gray-700 mb-1">Total Amount <span className="text-rose-500">*</span></label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    required
-                    value={editInvoice.total || 0}
-                    onChange={(e) => setEditInvoice({ ...editInvoice, total: Number(e.target.value) })}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[var(--primary)] outline-none font-mono"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-gray-700 mb-1">Salesperson / Cashier</label>
+                <label className="block font-semibold text-gray-700 mb-1">Customer Phone</label>
                 <input
-                  type="text"
-                  value={editInvoice.salesperson || ''}
-                  onChange={(e) => setEditInvoice({ ...editInvoice, salesperson: e.target.value })}
+                  type="tel"
+                  maxLength={40}
+                  value={editInvoice.customerMobile || ''}
+                  onChange={(e) => setEditInvoice({ ...editInvoice, customerMobile: e.target.value })}
                   className="w-full px-3 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[var(--primary)] outline-none"
-                  placeholder="Cashier"
+                  placeholder="Enter phone number"
                 />
               </div>
+              <p className="text-slate-500">Only the customer details on this invoice will change. Payment and stock remain unchanged.</p>
 
               <div className="flex items-center justify-end space-x-3 pt-4 border-t border-gray-200">
                 <button

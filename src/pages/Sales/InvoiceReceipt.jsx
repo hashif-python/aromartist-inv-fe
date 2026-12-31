@@ -29,8 +29,8 @@ export function InvoiceReceipt({invoice,thermal=false,id='printable-invoice-area
       {recordedTime(invoice)&&<p><strong>Time:</strong> {recordedTime(invoice)}</p>}
       <p><strong>Payment:</strong> {invoice.paymentMethod||'—'}</p>
       {split&&invoice.payments?.map((p,idx)=><div key={idx}>{info(p.method,currency(p.amount))}</div>)}
-      <p><strong>Customer:</strong> {invoice.customerName||'Walk-in customer'}</p>
-      <p><strong>Phone:</strong> {invoice.customerMobile||'—'}</p>
+      <p><strong>Customer name:</strong> {invoice.customerName||'Walk-in customer'}</p>
+      <p><strong>Customer phone:</strong> {invoice.customerMobile||'—'}</p>
       <p><strong>Order Type:</strong> {invoice.orderType||'Sale'}</p>
       {invoice.salesperson&&<p><strong>Cashier:</strong> {invoice.salesperson}</p>}
     </div>

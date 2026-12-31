@@ -8,10 +8,14 @@ import {InvoiceReceipt} from './InvoiceReceipt';
 import {toast} from 'sonner';
 import {manualDiscount} from '../../utils/manualDiscount';
 import {requestedOfferId,selectionForCoupon,canRestoreAutomatic} from '../../utils/offerSelection';
+import {contactPayload,contactError} from '../../utils/invoiceContact';
 const notifyError=detail=>{if(detail)toast.error(String(detail),{id:'web-pos-error'});};
 const money=n=>`INR ${Number(n||0).toFixed(2)}`;
 export default function DirectPOS(){
  const {user,hasPermission,singleLocationMode,storeSetup}=useAuth();const [workspace,setWorkspace]=useState({branches:[]}),[branchId,setBranch]=useState(storeSetup?.branchId||user?.branchId||''),[physicalBranchId,setPhysical]=useState(''),[cart,setCart]=useState([]),[creating,setCreating]=useState(false),[customers,setCustomers]=useState([]),[customerId,setCustomer]=useState('cust-walkin'),[method,setMethod]=useState('Cash'),[cash,setCash]=useState(''),[busy,setBusy]=useState(false),[quote,setQuote]=useState(null),[receipt,setReceipt]=useState(null),[pending,setPending]=useState(null),[confirmSale,setConfirmSale]=useState(null);const lock=useRef(false);
+ const [guestName,setGuestName]=useState(''),[guestMobile,setGuestMobile]=useState('');
+ const changeCustomer=value=>{setCustomer(value);setGuestName('');setGuestMobile('');};
+ const customerDetails=()=>contactPayload(customerId,customers,guestName,guestMobile);
  const [payments,setPayments]=useState([{method:'Cash',amount:''},{method:'UPI',amount:''}]);
  const splitTotal=payments.reduce((n,p)=>n+Math.round(Number(p.amount||0)*100),0);
  const storageKey=`blend_checkout_${user?.id}`;const branch=workspace.branches.find(b=>b.id===branchId);const physical=workspace.branches.filter(b=>branch?.physicalBranches?.includes(b.id)&&!b.isVirtual);const usable=!!branch&&(!branch.isVirtual||!!physicalBranchId);
@@ -21,7 +25,7 @@ export default function DirectPOS(){
  const {page:posPage,setPage:setPosPage,search,setSearch}=posPagination;
  useEffect(()=>{api.get('/perfume-workspace/',{params:{branchesOnly:1}}).then(r=>{setWorkspace(r.data);if(!branchId&&r.data.branches.length)setBranch(r.data.branches[0].id);}).catch(e=>notifyError(errorMessage(e)));api.get('/customers/').then(r=>setCustomers(r.data)).catch(e=>toast.error(errorMessage(e),{id:'web-pos-customers'}));const saved=sessionStorage.getItem(storageKey);if(saved){try{setPending(JSON.parse(saved));}catch{sessionStorage.removeItem(storageKey);}}},[]);
  useEffect(()=>{setQuote(null);},[branchId,physicalBranchId]);
- const changeBranch=(value)=>{if(cart.length&&!window.confirm('Clear the current cart and switch branch?'))return;setCart([]);clearDiscount();resetPromotions();setBranch(value);setPhysical('');};
+ const changeBranch=(value)=>{if(cart.length&&!window.confirm('Clear the current cart and switch branch?'))return;setCart([]);changeCustomer('cust-walkin');clearDiscount();resetPromotions();setBranch(value);setPhysical('');};
  const add=p=>{setQuote(null);setCart(rows=>rows.some(r=>r.productId===p.id)?rows.map(r=>r.productId===p.id?{...r,qty:r.qty+1}:r):[...rows,{productId:p.id,recipeRevision:p.recipeRevision,pricingToken:p.pricingToken,qty:1,name:p.name,price:p.sellingPrice,volume:p.fillVolumeMl}]);};
  const [offerId,setOfferId]=useState('auto'),[couponInput,setCouponInput]=useState(''),[couponCode,setCouponCode]=useState(''),[quoteError,setQuoteError]=useState(''),[quoteAttempt,setQuoteAttempt]=useState(0);
  const clearCoupon=()=>{setCouponInput('');setCouponCode('');setQuote(null);};
@@ -30,7 +34,7 @@ export default function DirectPOS(){
  const restoreAutomatic=()=>{setQuote(null);setOfferId('auto');};
  const applyCoupon=()=>{if(!couponInput.trim())return;setCouponCode(couponInput.trim().toUpperCase());setOfferId(selectionForCoupon);setQuote(null);setQuoteAttempt(n=>n+1);};
  const total=cart.reduce((n,r)=>n+r.qty*Number(r.price),0);
- const done=i=>{setConfirmSale(null);setReceipt(i);setPayments([{method:'Cash',amount:''},{method:'UPI',amount:''}]);setCash('');setMethod('Cash');setCart([]);setQuote(null);clearDiscount();resetPromotions();setPending(null);sessionStorage.removeItem(storageKey);reload();toast.success('Sale completed',{description:i.invoiceNumber});};
+ const done=i=>{setConfirmSale(null);setReceipt(i);setPayments([{method:'Cash',amount:''},{method:'UPI',amount:''}]);setCash('');setMethod('Cash');setCart([]);changeCustomer('cust-walkin');setQuote(null);clearDiscount();resetPromotions();setPending(null);sessionStorage.removeItem(storageKey);reload();toast.success('Sale completed',{description:i.invoiceNumber});};
  const status=async()=>{setBusy(true);try{const r=await api.get('/perfume-status/',{params:{checkoutKey:pending.checkoutKey}});if(r.data.invoice)done(r.data.invoice);else notifyError('No posted invoice found. Retry the saved original payment request below; do not create a fresh checkout.');}catch(e){notifyError(errorMessage(e));}finally{setBusy(false);}};
  const post=async(payload)=>{const r=await api.post('/sales/pos/checkout/',payload);done(r.data.invoice);};
  const pay=async()=>{
@@ -39,7 +43,8 @@ export default function DirectPOS(){
   try{
    if(pending){const state=await api.get('/perfume-status/',{params:{checkoutKey:pending.checkoutKey}});if(state.data.invoice)return done(state.data.invoice);return await post(pending);}
    if(!confirmedQuote)throw Error(discountCheck.error||quoteError||'Wait for the verified cart total.');
-   const payload={...quotePayload(),customerId,paymentMethod:method,...(method==='Split'?{payments}:{}),gstRate,interState,discount:discountAmount,checkoutKey:crypto.randomUUID(),tendered:Number(cash||payable)};
+   const contact=customerDetails();const invalidContact=contactError(contact);if(invalidContact)throw Error(invalidContact);
+   const payload={...quotePayload(),...contact,paymentMethod:method,...(method==='Split'?{payments}:{}),gstRate,interState,discount:discountAmount,checkoutKey:crypto.randomUUID(),tendered:Number(cash||payable)};
    const r=await api.post('/perfume-quote/',payload);
    if(Math.round(Number(r.data.total)*100)!==Math.round(Number(confirmedQuote.total)*100)||String(r.data.offer?.id||'')!==String(confirmedQuote.offer?.id||'')){setQuote({...r.data,key:quoteKey});throw Error('Prices or offers changed. Review the new total before collecting payment.');}
    setQuote({...r.data,key:quoteKey});
@@ -71,7 +76,7 @@ export default function DirectPOS(){
  const discountCheck=manualDiscount(discountValue,discountMode,total,canDiscount);
  const discountAmount=discountCheck.amount;
  const clearDiscount=()=>{setDiscountMode('amount');setDiscountValue('');};
- useEffect(()=>{if(!cart.length){clearDiscount();resetPromotions();}},[cart.length]);
+ useEffect(()=>{if(!cart.length){clearDiscount();resetPromotions();changeCustomer('cust-walkin');}},[cart.length]);
  useEffect(()=>{if(posCatalogueError)toast.error(String(posCatalogueError),{id:'web-pos-catalogue'});},[posCatalogueError]);
  const gstRate=18;
  const interState=false;
@@ -100,7 +105,7 @@ export default function DirectPOS(){
   {pending&&<div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-2"><strong>Checkout recovery required</strong><p className="text-sm">Controls are frozen until the original payment is resolved.</p><div className="flex gap-2 flex-wrap"><button className="erp-primary" disabled={busy} onClick={status}>Check original transaction status</button><button className="erp-primary" disabled={busy} onClick={pay}>Retry original request</button></div></div>}
   <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm flex flex-wrap items-end gap-4">
    {!singleLocationMode&&<label className="flex-1 min-w-[200px] text-xs font-semibold text-slate-600">Selling branch<select className="erp-input mt-1" disabled={!!pending||busy} value={branchId} onChange={e=>changeBranch(e.target.value)}><option value="">Select branch</option>{workspace.branches.map(b=><option key={b.id} value={b.id}>{b.name}{b.isVirtual?' (virtual)':''}</option>)}</select></label>}
-   {branch?.isVirtual&&<label className="flex-1 min-w-[200px] text-xs font-semibold text-slate-600">Physical selling branch<select className="erp-input mt-1" disabled={!!pending||busy} value={physicalBranchId} onChange={e=>{setCart([]);clearDiscount();resetPromotions();setPhysical(e.target.value);}}><option value="">Select physical branch</option>{physical.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
+   {branch?.isVirtual&&<label className="flex-1 min-w-[200px] text-xs font-semibold text-slate-600">Physical selling branch<select className="erp-input mt-1" disabled={!!pending||busy} value={physicalBranchId} onChange={e=>{setCart([]);changeCustomer('cust-walkin');clearDiscount();resetPromotions();setPhysical(e.target.value);}}><option value="">Select physical branch</option>{physical.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
    <button className="erp-secondary" type="button" disabled={!usable||!!pending||busy} onClick={()=>setCreating({mode:'mix'})}>Mix Fragrance</button>
   </div>
   {creating&&<RecipeEditor mixOnly key={creating.mode+':'+(creating.product?.id||'new')} initialMode={creating.mode} initialValues={creating.product?{recipe:creating.product.recipe,bottleSizeId:creating.product.bottleSizeId,fragranceType:creating.product.fragranceType,fillVolumeMl:creating.product.fillVolumeMl,pricingMode:'auto',formulaNo:'',status:'active'}:undefined} branchId={branchId} physicalBranchId={physicalBranchId} onCancel={()=>setCreating(false)} onSaved={p=>{setCreating(false);reload();add(p);}}/>}
@@ -165,7 +170,13 @@ export default function DirectPOS(){
      </div>)}
     </div>
     <div className="p-5 bg-slate-50 border-t border-slate-200 space-y-4">
-     <label className="block text-xs font-bold text-slate-600">Customer<select className="erp-input mt-1 w-full" disabled={!!pending||busy} value={customerId} onChange={e=>setCustomer(e.target.value)}><option value="cust-walkin">Walk-in customer</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name} · {c.mobile}</option>)}</select></label>
+     <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-3">
+      <label className="block text-xs font-bold text-slate-600">Customer<select className="erp-input mt-1 w-full" disabled={!!pending||busy||!!confirmSale} value={customerId} onChange={e=>changeCustomer(e.target.value)}><option value="cust-walkin">Walk-in customer</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name} · {c.mobile}</option>)}</select></label>
+      {customerId==='cust-walkin'?<div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <label className="text-xs font-semibold text-slate-600">Customer name (optional)<input className="erp-input mt-1 w-full" placeholder="Enter name" maxLength={160} disabled={!!pending||busy||!!confirmSale} value={guestName} onChange={e=>setGuestName(e.target.value)}/></label>
+        <label className="text-xs font-semibold text-slate-600">Customer phone (optional)<input className="erp-input mt-1 w-full" placeholder="Enter phone" type="tel" maxLength={40} disabled={!!pending||busy||!!confirmSale} value={guestMobile} onChange={e=>setGuestMobile(e.target.value)}/></label>
+      </div>:<p className="text-xs text-slate-600 break-words">Customer phone: {customerDetails().customerMobile||'Not available'}</p>}
+     </div>
      <label className="block text-xs font-bold text-slate-600">Payment method<select className="erp-input mt-1 w-full" value={method} disabled={!!pending||busy} onChange={e=>setMethod(e.target.value)}>{['Cash','Card','UPI','Bank Transfer','Split'].map(m=><option key={m}>{m}</option>)}</select></label>
      {method==='Split'&&<div className="space-y-2">{payments.map((p,i)=><div key={i} className="flex gap-2"><select aria-label="Payment method" className="erp-input w-1/2" disabled={!!pending||busy} value={p.method} onChange={e=>setPayments(old=>old.map((x,j)=>j===i?{...x,method:e.target.value}:x))}>{['Cash','UPI','Card','Bank Transfer'].map(m=><option key={m} disabled={payments.some((x,j)=>j!==i&&x.method===m)}>{m}</option>)}</select><input aria-label="Payment amount" className="erp-input min-w-0 flex-1" type="number" min="0.01" step="0.01" value={p.amount} disabled={!!pending||busy} onChange={e=>setPayments(old=>old.map((x,j)=>j===i?{...x,amount:e.target.value}:x))}/><button type="button" disabled={!!pending||busy||payments.length<=2} onClick={()=>setPayments(old=>old.filter((_,j)=>j!==i))}>Remove</button></div>)}<button type="button" className="erp-primary" disabled={!!pending||busy||payments.length>=4} onClick={()=>setPayments(old=>[...old,{method:['Cash','UPI','Card','Bank Transfer'].find(m=>!old.some(x=>x.method===m)),amount:''}])}>Add payment</button><p>Remaining: {money(payable-splitTotal/100)}</p></div>}
      {method==='Cash'&&<label className="block text-xs font-bold text-slate-600">Cash received<input className="erp-input mt-1 w-full" type="number" min="0" step="0.01" disabled={!!pending||busy} value={cash} onChange={e=>setCash(e.target.value)} placeholder={String(payable.toFixed(2))}/></label>}
@@ -195,6 +206,8 @@ export default function DirectPOS(){
    <div className="bg-slate-900 px-6 py-5 text-white"><div className="text-xs font-semibold uppercase tracking-widest text-cyan-300">Perfumosol POS</div><h2 id="confirm-perfume-sale-title" className="mt-1 text-xl font-bold">Confirm payment</h2><p className="mt-1 text-sm text-slate-300">Review the sale before posting the invoice.</p></div>
    <div className="space-y-3 px-6 py-5 text-sm">
     <div className="flex justify-between gap-3"><span className="text-slate-500">Branch</span><strong className="text-right">{confirmSale.branchName}</strong></div>
+    <div className="flex justify-between gap-3"><span className="text-slate-500">Customer name</span><strong className="text-right break-words min-w-0">{confirmSale.payload.customerName||'Walk-in customer'}</strong></div>
+    <div className="flex justify-between gap-3"><span className="text-slate-500">Customer phone</span><strong className="text-right break-words min-w-0">{confirmSale.payload.customerMobile||'—'}</strong></div>
     <div className="flex justify-between"><span className="text-slate-500">Items</span><strong>{itemCount}</strong></div>
     <div className="flex justify-between"><span className="text-slate-500">Payment method</span><strong>{confirmSale.payload.paymentMethod}</strong></div>{confirmSale.payload.payments?.map(p=><div key={p.method}>{p.method}: {money(p.amount)}</div>)}
     <div className="border-t border-slate-200 pt-3 flex justify-between"><span className="text-slate-500">Subtotal</span><strong>{money(total)}</strong></div>
