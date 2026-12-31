@@ -17,11 +17,11 @@ const types = [
 ];
 const ruleOptions=[
  ['STANDARD','Custom offer'],
- ['BUY_50_REWARD_30_50','Buy 2 × 50 ml, get 1 free (30 / 50 ml)'],
+ ['BUY_50_REWARD_30_50','Buy 2 × 50 or 100 ml, get 1 free'],
  ['SINGLE_ITEM_VOUCHER','₹100 voucher · exactly one product'],
  ['BUY_N_PERCENT_ONE','Buy 2, get 40% off one product'],
 ];
-const ruleSummary=o=>o.rule==='BUY_50_REWARD_30_50'?'Buy two 50 ml bottles; the cheapest qualifying third bottle (30 or 50 ml) is free. 30 ml does not count toward the two purchased bottles.':o.rule==='SINGLE_ITEM_VOUCHER'?`₹${o.discount_amount} voucher for exactly one product (quantity 1). One redemption per code.`:o.rule==='BUY_N_PERCENT_ONE'?`Buy ${o.buy_quantity} eligible units, get ${o.discount_percentage}% off the cheapest one per qualifying group.`:'';
+const ruleSummary=o=>o.rule==='BUY_50_REWARD_30_50'?'Buy two 50 ml bottles and get a 30/50 ml bottle free, or two 100 ml bottles and get a 30/50/100 ml bottle free. The cheapest qualifying reward is free. The two paid bottles must be the same size; 30 ml is reward-only.':o.rule==='SINGLE_ITEM_VOUCHER'?`₹${o.discount_amount} voucher for exactly one product (quantity 1). One redemption per code.`:o.rule==='BUY_N_PERCENT_ONE'?`Buy ${o.buy_quantity} eligible units, get ${o.discount_percentage}% off the cheapest one per qualifying group.`:'';
 const pretty = (value) => value.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 
 export default function Offers() {
@@ -55,9 +55,9 @@ export default function Offers() {
 
   const chooseRule=rule=>setForm(p=>{
     if(hasRedemptions)return p;
-    const defaults=['Buy 2 Get 1 – 50 ml','₹100 single-product voucher','Buy 2 Get 40% Off One'];
+    const defaults=['Buy 2 Get 1 – 50 ml','Buy 2 Get 1 – 50/100 ml','₹100 single-product voucher','Buy 2 Get 40% Off One'];
     const keepName=p.name&&(!defaults.includes(p.name)||editing);
-    if(rule==='BUY_50_REWARD_30_50')return {...p,rule,offer_type:'BUY_X_GET_Y',requires_coupon:false,automatic:true,buy_quantity:2,get_quantity:1,discount_percentage:0,discount_amount:0,repeatable:false,redemption_limit:0,name:keepName?p.name:'Buy 2 Get 1 – 50 ml',code:p.requires_coupon?'':p.code};
+    if(rule==='BUY_50_REWARD_30_50')return {...p,rule,offer_type:'BUY_X_GET_Y',requires_coupon:false,automatic:true,buy_quantity:2,get_quantity:1,discount_percentage:0,discount_amount:0,repeatable:false,redemption_limit:0,name:keepName?p.name:'Buy 2 Get 1 – 50/100 ml',code:p.requires_coupon?'':p.code};
     if(rule==='SINGLE_ITEM_VOUCHER')return {...p,rule,offer_type:'FIXED_DISCOUNT',requires_coupon:true,automatic:false,buy_quantity:1,get_quantity:1,discount_amount:100,discount_percentage:0,repeatable:false,redemption_limit:1,name:keepName?p.name:'₹100 single-product voucher',code:p.requires_coupon?p.code:''};
     if(rule==='BUY_N_PERCENT_ONE')return {...p,rule,offer_type:'PERCENTAGE_DISCOUNT',requires_coupon:false,automatic:true,buy_quantity:2,get_quantity:1,discount_percentage:40,discount_amount:0,repeatable:false,redemption_limit:0,name:keepName?p.name:'Buy 2 Get 40% Off One',code:p.requires_coupon?'':p.code};
     return {...p,rule:'STANDARD'};
