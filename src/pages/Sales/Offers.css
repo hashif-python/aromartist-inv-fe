@@ -80,3 +80,23 @@ input.offer-control[readonly], select.offer-control:disabled { background: #f4f6
 
 .offers-validity-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 @media (max-width: 600px) { .offers-validity-grid { grid-template-columns: minmax(0,1fr); } }
+
+/* Master selection stays visible next to the scrollable catalogue, including
+   when all products are selected or the operator filters by search. */
+.offers-product-select-all {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  background:#f5f7fa; border:1px solid #d7e1ee; border-radius:10px;
+  padding:12px; margin-bottom:12px;
+}
+.offer-master-option {
+  display:flex; align-items:center; gap:12px; min-width:0; cursor:pointer;
+  color:#172b4d; flex:1; font-size:14px;
+}
+.offer-master-option input {accent-color:#172b4d; width:18px; height:18px; flex:0 0 auto;}
+.offer-master-option span {display:flex; flex-direction:column; gap:3px; min-width:0;}
+.offer-master-option small {color:#64748b; font-size:12px; font-weight:400;}
+@media(max-width:600px) {
+  .offers-product-select-all {flex-wrap:wrap;}
+  .offer-master-option {flex-basis:100%;}
+  .offers-product-select-all button {margin-left:30px;}
+}

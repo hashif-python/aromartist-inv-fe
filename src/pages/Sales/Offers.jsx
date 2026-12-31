@@ -1,13 +1,14 @@
 import {useNavigate,useLocation} from 'react-router-dom';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { apiClient, errorMessage } from '../../api/client';
 import './Offers.css';
 import {toast} from 'sonner';
 import {useAuth} from '../../context/AuthContext';
+import {allOfferProducts,clearOfferProducts,selectionFromOfferProducts,toggleOfferProduct,validOfferProductSelection,offerProductPayload} from '../../utils/offerProductSelection';
 
 const initialForm = {
   name: '', code: '', description: '', rule:'STANDARD', offer_type: 'BUY_X_GET_Y',
-  status: 'draft', automatic:true, requires_coupon:false, redemption_limit:0, repeatable:true, starts_at:null, ends_at:null, buy_quantity: 1, get_quantity: 1,
+  status: 'active', automatic:true, requires_coupon:false, redemption_limit:0, repeatable:true, starts_at:null, ends_at:null, buy_quantity: 1, get_quantity: 1,
   discount_percentage: 0, discount_amount: 0, products: [], branches: [],
 };
 const types = [
@@ -37,14 +38,24 @@ export default function Offers() {
   const [editing, setEditing] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const saveLock=useRef(false);
   const [products, setProducts] = useState([]);
   const [branchOptions,setBranchOptions]=useState([]),[allBranchesAllowed,setAllBranchesAllowed]=useState(false),[optionsReady,setOptionsReady]=useState(false);
   const [productSearch,setProductSearch] = useState('');
+  const [productSelection,setProductSelection]=useState(allOfferProducts);
+  const allProducts=productSelection.all;
+  const selectedProductIds=new Set(productSelection.ids);
+  const selectedCount=allProducts?products.length:selectedProductIds.size;
+  const productSelectionValid=validOfferProductSelection(productSelection);
+  const masterProductCheckbox=useRef(null);
+  useEffect(()=>{
+    if(masterProductCheckbox.current)masterProductCheckbox.current.indeterminate=!allProducts&&selectedCount>0;
+  },[allProducts,selectedCount,mode,optionsReady,busy]);
   const hasRedemptions=Number(form.redemption_count||0)>0;
   const isCoupon=!!form.requires_coupon;
   const retailRule=form.rule||'STANDARD';
   const activation=isCoupon?'coupon':form.automatic?'automatic':'manual';
-  const toggleProduct=id=>setForm(p=>({...p,products:p.products.includes(id)?p.products.filter(x=>x!==id):[...p.products,id]}));
+  const toggleProduct=id=>setProductSelection(previous=>toggleOfferProduct(previous,products,id));
   const visibleProducts=products.filter(p=>String(p.name||'').toLowerCase().includes(productSearch.trim().toLowerCase()));
   const changeActivation=value=>setForm(p=>{
     const coupon=value==='coupon';
@@ -63,7 +74,7 @@ export default function Offers() {
     return {...p,rule:'STANDARD'};
   });
   const update = (field, value) => setForm(previous => ({ ...previous, [field]: value }));
-  const reset = () => { setEditing(null); setForm({ ...initialForm }); setProductSearch(''); setError(''); };
+  const reset = () => { setEditing(null); setForm({ ...initialForm }); setProductSearch(''); setProductSelection(allOfferProducts()); setError(''); };
   useEffect(()=>{if(error)toast.error(error,{id:'offers-error'});},[error]);
   const refresh = async () => {
     try {
@@ -85,16 +96,20 @@ export default function Offers() {
     }).catch(e=>{if(live)setError(errorMessage(e));});
     return()=>{live=false;};
   },[mode,canView,canCreate,canEdit]);
-  useEffect(()=>{let live=true;if(!canView)return;if(mode==='create'){reset();}else if(id){setEditing(id);setBusy(true);setForm({...initialForm});apiClient.get(`/offers/${id}/`).then(({data})=>{if(live)setForm({...initialForm,...data});}).catch(e=>{if(live)setError(errorMessage(e));}).finally(()=>{if(live)setBusy(false);});}return()=>{live=false;};},[location.pathname,canView]);
+  useEffect(()=>{let live=true;if(!canView)return;if(mode==='create'){reset();}else if(id){setEditing(id);setBusy(true);setForm({...initialForm});apiClient.get(`/offers/${id}/`).then(({data})=>{if(live){setForm({...initialForm,...data});setProductSelection(selectionFromOfferProducts(data.products));}}).catch(e=>{if(live)setError(errorMessage(e));}).finally(()=>{if(live)setBusy(false);});}return()=>{live=false;};},[location.pathname,canView]);
   const remove=async(o)=>{if(!canDelete||!o.canDelete)return;if(!window.confirm(`Delete ${o.name}?`))return;try{await apiClient.delete(`/offers/${o.id}/`);navigate(base);await refresh();}catch(e){setError(errorMessage(e));}};
   const save = async (event) => {
     event.preventDefault();
+    if(saveLock.current)return;
     if(!optionsReady||(editing?(!canEdit||form.canEdit!==true):!canCreate)){setError('You do not have permission for this action.');return;}
     if(!allBranchesAllowed&&!form.branches.length){setError('Select at least one assigned branch.');return;}
+    if(!productSelectionValid){setError('Select at least one product or select All products.');return;}
+    saveLock.current=true;
     setBusy(true);
     setError('');
     try {
-      const payload=isCoupon?{...form,offer_type:'FIXED_DISCOUNT',redemption_limit:1,repeatable:false,automatic:false,discount_percentage:0}:form;
+      const selection={...form,products:offerProductPayload(productSelection)};
+      const payload=isCoupon?{...selection,offer_type:'FIXED_DISCOUNT',redemption_limit:1,repeatable:false,automatic:false,discount_percentage:0}:selection;
       if (editing) await apiClient.patch(`/offers/${editing}/`, payload);
       else await apiClient.post('/offers/', payload);
       reset();
@@ -104,6 +119,7 @@ export default function Offers() {
     } catch (e) {
       setError(errorMessage(e));
     } finally {
+      saveLock.current=false;
       setBusy(false);
     }
   };
@@ -157,7 +173,7 @@ export default function Offers() {
             </div>
           </section>
           <div className="offers-form-grid">
-            {field('name', isCoupon?'Coupon name':'Offer name', 'text', { required: true, placeholder: isCoupon?'e.g. Customer reward':'e.g. Weekend BOGO' })}
+            {field('name', 'Offer name', 'text', { required: true, placeholder: isCoupon?'e.g. Customer reward':'e.g. Weekend BOGO' })}
             <label className="offer-field">
               <span className="offer-label">Activation</span>
               <select className="offer-control" value={activation} disabled={hasRedemptions||retailRule!=='STANDARD'} onChange={e=>changeActivation(e.target.value)}>
@@ -180,7 +196,7 @@ export default function Offers() {
             </div>
             {field('discount_amount','Coupon value (₹)','number',{min:0.01,step:0.01,required:true,placeholder:'0.00'})}
             <div className="offer-field"><span className="offer-label">Redemption rule</span><div className="offer-rule"><span className="offer-rule-dot"/><strong>{hasRedemptions?'Redeemed':'Single use only'}</strong></div><span className="offers-help">{retailRule==='SINGLE_ITEM_VOUCHER'?'Exactly one product in the cart (quantity 1).':'Fixed amount off the order, once per code.'}</span></div></>:<>
-            {field('code','Offer code','text',{required:true,placeholder:'e.g. WEEKEND-BOGO',readOnly:hasRedemptions})}
+            {field('code','Offer code (optional)','text',{placeholder:'Generated on save',readOnly:hasRedemptions})}
             <label className="offer-field"><span className="offer-label">Offer type</span><select className="offer-control" value={form.offer_type} disabled={retailRule!=='STANDARD'} onChange={event=>update('offer_type',event.target.value)}>
               {types.map(([value,label])=><option key={value} value={value}>{label}</option>)}
             </select></label>
@@ -213,17 +229,30 @@ export default function Offers() {
           </section>
           <section className="offers-product-section">
             <div className="offers-product-heading">
-              <div><h3>Eligible products</h3><p>Choose specific products, or leave none selected for all products.</p></div>
-              <span className="offers-selection-count">{form.products.length?form.products.length+' selected':'All products'}</span>
+              <div><h3>Eligible products</h3><p>Select all products or choose individual products. Promotion rules still determine which items qualify.</p></div>
+              <span className="offers-selection-count" aria-live="polite">{allProducts?(optionsReady?`All ${selectedCount} selected`:'All products'):`${selectedCount} selected`}</span>
             </div>
-            <div className="offers-product-toolbar"><input className="offer-control" aria-label="Search eligible products" placeholder="Search products" value={productSearch} onChange={e=>setProductSearch(e.target.value)}/><button type="button" className="offers-button offers-button-secondary" onClick={()=>update('products',[])} disabled={!form.products.length}>Use all products</button></div>
+            <div className="offers-product-select-all">
+              <label className="offer-master-option">
+                <input ref={masterProductCheckbox} type="checkbox" checked={allProducts} disabled={!optionsReady||busy} onChange={()=>setProductSelection(previous=>previous.all?clearOfferProducts():allOfferProducts())}/>
+                <span><strong>Select all products</strong><small>Includes new products added later, not just search results.</small></span>
+              </label>
+              <button type="button" className="offers-button offers-button-secondary" disabled={!optionsReady||busy||(!allProducts&&!selectedCount)} onClick={()=>setProductSelection(clearOfferProducts())}>Clear selection</button>
+            </div>
+            <div className="offers-product-toolbar">
+              <input className="offer-control" aria-label="Search eligible products" placeholder="Search products" value={productSearch} disabled={!optionsReady||busy} onChange={e=>setProductSearch(e.target.value)}/>
+            </div>
             <div className="offers-product-checklist" role="group" aria-label="Eligible products">
-              {visibleProducts.length?visibleProducts.map(product=><label className={'offer-product-option'+(form.products.includes(product.id)?' selected':'')} key={product.id}><input type="checkbox" checked={form.products.includes(product.id)} onChange={()=>toggleProduct(product.id)}/><span>{product.name}</span></label>):<p className="offers-empty">No matching products.</p>}
+              {!optionsReady?<p className="offers-empty">Loading products…</p>:visibleProducts.length?visibleProducts.map(product=>{
+                const checked=allProducts||selectedProductIds.has(String(product.id));
+                return <label className={'offer-product-option'+(checked?' selected':'')} key={product.id}><input type="checkbox" checked={checked} disabled={busy} onChange={()=>toggleProduct(product.id)}/><span>{product.name}</span></label>;
+              }):<p className="offers-empty">No matching products.</p>}
             </div>
+            {!productSelectionValid&&<p className="offers-help" role="status">Select at least one product or select all products before saving.</p>}
           </section>
           <div className="offers-actions">
             <button type="button" className="offers-button offers-button-secondary" onClick={()=>navigate(base)}>Cancel</button>
-            <button type="submit" className="offers-button offers-button-primary" disabled={busy||!optionsReady||(!allBranchesAllowed&&!form.branches.length)||(mode==='edit'&&!form.canEdit)}>{busy?'Saving…':editing?'Update '+(isCoupon?'coupon':'offer'):'Save '+(isCoupon?'coupon':'offer')}</button>
+            <button type="submit" className="offers-button offers-button-primary" disabled={busy||!optionsReady||!productSelectionValid||(!allBranchesAllowed&&!form.branches.length)||(mode==='edit'&&!form.canEdit)}>{busy?'Saving…':editing?'Update '+(isCoupon?'coupon':'offer'):'Save '+(isCoupon?'coupon':'offer')}</button>
           </div>
         </form>
       </section>}
